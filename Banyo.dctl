@@ -1,0 +1,257 @@
+// ============================================================================
+//  BANYO  -  Film Emulation for DaVinci Resolve
+//  ----------------------------------------------------------------------------
+//  Karelerini banyoya sok. Tek node film look DCTL:
+//  per-stok negatif karakter + gomulu print emulasyonu (Kodak 2383 / Fuji 3513
+//  ve dahasi), highlight bleach, chroma rolloff, temp/tint, contrast + pivot.
+//  17 film stogu. Giris LINEER beklenir (Rec.709 projede Input = Rec.709).
+//
+//  (c) Banyo  -  ucretsiz / free
+// ============================================================================
+
+DEFINE_UI_PARAMS(stock, Film Stock, DCTLUI_COMBO_BOX, 1, {PORTRA160, PORTRA400, PORTRA800, GOLD200, EKTAR100, SUPERIA400, PRO400H, CINESTILL800T, VISION3_250D, VISION3_500T, VELVIA50, PROVIA100F, EKTACHROME100, KODACHROME64, TRIX400, HP5, TMAX400}, {Kodak Portra 160, Kodak Portra 400, Kodak Portra 800, Kodak Gold 200, Kodak Ektar 100, Fuji Superia 400, Fuji Pro 400H, Cinestill 800T, Kodak Vision3 250D, Kodak Vision3 500T, Fuji Velvia 50, Fuji Provia 100F, Kodak Ektachrome E100, Kodak Kodachrome 64, Kodak Tri-X 400, Ilford HP5, Kodak T-Max 400})
+DEFINE_UI_PARAMS(input_cs, Input Color Space, DCTLUI_COMBO_BOX, 0, {REC709, REC709G24, LINEARIN, CINEON}, {Rec.709, Rec.709 Gamma 2.4, Linear, Cineon Log})
+DEFINE_UI_PARAMS(filmic_map, Filmic Log Mapping, DCTLUI_CHECK_BOX, 0)
+DEFINE_UI_PARAMS(print_look, Print Look, DCTLUI_COMBO_BOX, 1, {PNONE, KODAK2383, KODAK2393, FUJI3513, BLEACHBYPASS, VINTAGE, TEALORANGE}, {None, Kodak 2383, Kodak 2393, Fuji 3513, Bleach Bypass, Vintage Fade, Teal and Orange})
+DEFINE_UI_PARAMS(print_strength, Print Strength, DCTLUI_SLIDER_FLOAT, 0.8, 0.0, 1.0, 0.01)
+DEFINE_UI_PARAMS(exposure, Exposure Stops, DCTLUI_SLIDER_FLOAT, -0.5, -4.0, 4.0, 0.01)
+DEFINE_UI_PARAMS(temp, Temperature, DCTLUI_SLIDER_FLOAT, 0.0, -1.0, 1.0, 0.01)
+DEFINE_UI_PARAMS(tint, Tint, DCTLUI_SLIDER_FLOAT, 0.0, -1.0, 1.0, 0.01)
+DEFINE_UI_PARAMS(contrast, Contrast, DCTLUI_SLIDER_FLOAT, 0.8, 0.3, 2.0, 0.01)
+DEFINE_UI_PARAMS(contrast_pivot_pt, Contrast Pivot, DCTLUI_SLIDER_FLOAT, 0.5, 0.2, 0.8, 0.01)
+DEFINE_UI_PARAMS(shadow_detail, Shadow Detail, DCTLUI_SLIDER_FLOAT, 0.4, 0.0, 1.0, 0.01)
+DEFINE_UI_PARAMS(saturation, Saturation, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 2.0, 0.01)
+DEFINE_UI_PARAMS(highlight_bleach, Highlight Bleach, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 2.0, 0.01)
+DEFINE_UI_PARAMS(chroma_protect, Chroma Rolloff, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 1.0, 0.01)
+DEFINE_UI_PARAMS(lift, Lift, DCTLUI_SLIDER_FLOAT, 0.0, -0.5, 0.5, 0.001)
+DEFINE_UI_PARAMS(gamma, Gamma, DCTLUI_SLIDER_FLOAT, 1.0, 0.2, 3.0, 0.01)
+DEFINE_UI_PARAMS(gain, Gain, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 2.0, 0.01)
+DEFINE_UI_PARAMS(mix_amount, Look Amount, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 1.0, 0.01)
+
+// ----------------------------------------------------------------------------
+__DEVICE__ inline float clampf01(float x) { return _fmaxf(0.0f, _fminf(1.0f, x)); }
+__DEVICE__ inline float lerpf(float a, float b, float t) { return a + (b - a) * t; }
+__DEVICE__ inline float luma709(float3 c) { return c.x * 0.2126f + c.y * 0.7152f + c.z * 0.0722f; }
+__DEVICE__ inline float rec709_g24_to_lin(float x) { return _powf(_fmaxf(0.0f, x), 2.4f); }
+// Gercek Rec.709 EOTF (piecewise): siyaha yakin lineer toe -> koyularda detay korunur
+__DEVICE__ inline float rec709_to_lin(float x) {
+    x = _fmaxf(0.0f, x);
+    if (x < 0.081f) return x / 4.5f;
+    return _powf((x + 0.099f) / 1.099f, 1.0f / 0.45f);
+}
+
+__DEVICE__ inline float smoothstep_f(float a, float b, float x) {
+    float t = clampf01((x - a) / _fmaxf(1e-6f, (b - a)));
+    return t * t * (3.0f - 2.0f * t);
+}
+__DEVICE__ inline float naka(float E, float k, float n) {
+    float en = _powf(_fmaxf(E, 0.0f), n);
+    float kn = _powf(_fmaxf(k, 1e-6f), n);
+    return en / (en + kn + 1e-8f);
+}
+__DEVICE__ inline float contrast_pivot(float x, float c) {
+    if (x < 0.5f) return 0.5f * _powf(_fmaxf(0.0f, 2.0f * x), c);
+    return 1.0f - 0.5f * _powf(_fmaxf(0.0f, 2.0f * (1.0f - x)), c);
+}
+__DEVICE__ inline float contrast_pivot_p(float x, float c, float P) {
+    P = _fmaxf(0.01f, _fminf(0.99f, P));
+    if (x < P) return P * _powf(_fmaxf(0.0f, x / P), c);
+    return 1.0f - (1.0f - P) * _powf(_fmaxf(0.0f, (1.0f - x) / (1.0f - P)), c);
+}
+__DEVICE__ inline float cineon_to_lin(float x) {
+    const float wp = 685.0f, bp = 95.0f, g = 0.6f;
+    float code = x * 1023.0f;
+    float num = _powf(10.0f, (code - wp) * 0.002f / g) - _powf(10.0f, (bp - wp) * 0.002f / g);
+    float den = 1.0f - _powf(10.0f, (bp - wp) * 0.002f / g);
+    return _fmaxf(0.0f, num / den);
+}
+__DEVICE__ inline float lin_to_cineon(float l) {
+    const float b = 0.010797752f;
+    float code = 685.0f + 300.0f * _log10f(_fmaxf(1e-10f, l * (1.0f - b) + b));
+    return code / 1023.0f;
+}
+__DEVICE__ inline float soft_shoulder(float x, float knee) {
+    if (x <= knee) return _fmaxf(0.0f, x);
+    float r = 1.0f - knee;
+    return knee + r * (1.0f - _expf(-(x - knee) / r));
+}
+// golge-maskeli lift + expand: koyu tonlari acar/yayar, orta-highlight'a dokunmaz
+__DEVICE__ inline float shadow_lift_v(float x, float amount, float w) {
+    if (amount <= 0.0f) return x;
+    float sg = 1.0f / (1.0f + amount * 0.9f);          // gamma < 1 -> golgeleri acar/yayar
+    return lerpf(x, _powf(_fmaxf(0.0f, x), sg), w);
+}
+// son trim: Lift (golge, beyaza sabit) -> Gain (highlight, siyaha sabit) -> Gamma (orta ton)
+__DEVICE__ inline float lgg(float x, float lift, float gamma, float gain) {
+    x = x + lift * (1.0f - x);
+    x = x * gain;
+    x = _powf(_fmaxf(0.0f, x), 1.0f / _fmaxf(0.01f, gamma));
+    return x;
+}
+
+__DEVICE__ inline float3 chroma_rolloff(float3 c, float amount) {
+    if (amount <= 0.0f) return c;
+    float L = luma709(c);
+    float3 dev = make_float3(c.x - L, c.y - L, c.z - L);
+    float m = _fmaxf(_fabs(dev.x), _fmaxf(_fabs(dev.y), _fabs(dev.z)));
+    if (m < 1e-5f) return c;
+    float reduce = amount * smoothstep_f(0.08f, 0.55f, m);
+    float scale = 1.0f - reduce * 0.85f;
+    return make_float3(L + dev.x * scale, L + dev.y * scale, L + dev.z * scale);
+}
+
+// PRINT emulasyonu: golge tintindeki mavi (sTint.z) v10'da kisildi
+__DEVICE__ inline float3 apply_print(float3 c, int look, float strength) {
+    if (look == PNONE || strength <= 0.0f) return c;
+    float pc = 1.22f, msat = 0.18f, hdes = 0.30f, blk = 0.0f;
+    float3 sTint = make_float3(-0.030f, 0.000f, 0.025f);
+    float3 hTint = make_float3( 0.080f, 0.020f, -0.060f);
+    if (look == KODAK2393) {
+        pc = 1.35f; msat = 0.28f; hdes = 0.18f;
+        sTint = make_float3(-0.020f, 0.000f, 0.018f); hTint = make_float3(0.070f, 0.020f, -0.050f);
+    } else if (look == FUJI3513) {
+        pc = 1.20f; msat = 0.10f; hdes = 0.38f;
+        sTint = make_float3(-0.020f, 0.035f, 0.030f); hTint = make_float3(0.020f, 0.050f, -0.020f);
+    } else if (look == BLEACHBYPASS) {
+        pc = 1.55f; msat = -0.60f; hdes = 0.55f;
+        sTint = make_float3(0.000f, 0.000f, 0.008f); hTint = make_float3(0.020f, 0.020f, 0.020f);
+    } else if (look == VINTAGE) {
+        pc = 0.80f; msat = -0.20f; hdes = 0.25f; blk = 0.100f;
+        sTint = make_float3(0.060f, 0.040f, 0.000f); hTint = make_float3(0.050f, 0.020f, -0.040f);
+    } else if (look == TEALORANGE) {
+        pc = 1.25f; msat = 0.14f; hdes = 0.18f;
+        sTint = make_float3(-0.070f, 0.000f, 0.070f); hTint = make_float3(0.130f, 0.040f, -0.100f);
+    }
+
+    float3 base = c;
+    float3 p = make_float3(blk + (1.0f - blk) * c.x, blk + (1.0f - blk) * c.y, blk + (1.0f - blk) * c.z);
+    float L = luma709(p);
+    float sh = clampf01(1.0f - L * 1.4f);
+    float hg = clampf01((L - 0.25f) * 1.5f);
+    p = make_float3(contrast_pivot(p.x, pc), contrast_pivot(p.y, pc), contrast_pivot(p.z, pc));
+    float Lm = luma709(p);
+    float sM = 1.0f + msat;
+    p = make_float3(Lm + (p.x - Lm) * sM, Lm + (p.y - Lm) * sM, Lm + (p.z - Lm) * sM);
+    p = make_float3(p.x + sTint.x * sh + hTint.x * hg, p.y + sTint.y * sh + hTint.y * hg, p.z + sTint.z * sh + hTint.z * hg);
+    float Lh = luma709(p);
+    float hd = hg * hdes;
+    p = make_float3(p.x + (Lh - p.x) * hd, p.y + (Lh - p.y) * hd, p.z + (Lh - p.z) * hd);
+    return make_float3(lerpf(base.x, p.x, strength), lerpf(base.y, p.y, strength), lerpf(base.z, p.z, strength));
+}
+
+// ----------------------------------------------------------------------------
+__DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p_R, float p_G, float p_B) {
+
+    float3 sl = make_float3(p_R, p_G, p_B);
+    if (input_cs == REC709) {
+        sl = make_float3(rec709_to_lin(sl.x), rec709_to_lin(sl.y), rec709_to_lin(sl.z));
+    } else if (input_cs == REC709G24) {
+        sl = make_float3(rec709_g24_to_lin(sl.x), rec709_g24_to_lin(sl.y), rec709_g24_to_lin(sl.z));
+    } else if (input_cs == CINEON) {
+        sl = make_float3(cineon_to_lin(sl.x), cineon_to_lin(sl.y), cineon_to_lin(sl.z));
+    }
+    float ev = _powf(2.0f, exposure);
+    sl = make_float3(_fmaxf(0.0f, sl.x * ev), _fmaxf(0.0f, sl.y * ev), _fmaxf(0.0f, sl.z * ev));
+
+    float rG = 1.0f + temp * 0.20f + tint * 0.10f;
+    float gG = 1.0f - tint * 0.20f;
+    float bG = 1.0f - temp * 0.20f + tint * 0.10f;
+    sl = make_float3(_fmaxf(0.0f, sl.x * rG), _fmaxf(0.0f, sl.y * gG), _fmaxf(0.0f, sl.z * bG));
+
+    float3 lin = sl;
+    if (filmic_map) {
+        lin = make_float3(_powf(lin_to_cineon(sl.x), 2.4f), _powf(lin_to_cineon(sl.y), 2.4f), _powf(lin_to_cineon(sl.z), 2.4f));
+    }
+
+    // --- SHADOW DETAIL: kucuk flare (toe'yu acar) + asagida cikis lift/expand ---
+    float fl = shadow_detail * 0.004f;
+    lin = make_float3(lin.x + fl, lin.y + fl, lin.z + fl);
+
+    // --- stok parametreleri (blackTint mavi baskinligi v10'da notrlendi) ---
+    float kR = 0.18f, kG = 0.18f, kB = 0.18f;
+    float nR = 2.20f, nG = 2.25f, nB = 2.30f;
+    float3 blackTint = make_float3(0.015f, 0.016f, 0.016f);
+    float sat_base = 1.0f;
+    float bleach = 0.6f;
+    int isBW = 0;
+    float3 bwW = make_float3(0.30f, 0.59f, 0.11f);
+
+    if (stock == PORTRA160) { kR=0.165f;kG=0.180f;kB=0.205f; nR=2.00f;nG=2.05f;nB=2.10f; blackTint=make_float3(0.020f,0.018f,0.018f); sat_base=0.95f; bleach=0.75f;
+    } else if (stock == PORTRA400) { kR=0.160f;kG=0.180f;kB=0.208f; nR=1.95f;nG=2.00f;nB=2.05f; blackTint=make_float3(0.024f,0.019f,0.020f); sat_base=0.92f; bleach=0.85f;
+    } else if (stock == PORTRA800) { kR=0.162f;kG=0.180f;kB=0.206f; nR=2.05f;nG=2.10f;nB=2.15f; blackTint=make_float3(0.026f,0.020f,0.021f); sat_base=0.96f; bleach=0.70f;
+    } else if (stock == GOLD200) { kR=0.150f;kG=0.175f;kB=0.220f; nR=2.10f;nG=2.10f;nB=2.00f; blackTint=make_float3(0.028f,0.020f,0.014f); sat_base=1.10f; bleach=0.55f;
+    } else if (stock == EKTAR100) { kR=0.180f;kG=0.180f;kB=0.176f; nR=2.55f;nG=2.60f;nB=2.65f; blackTint=make_float3(0.010f,0.012f,0.012f); sat_base=1.18f; bleach=0.45f;
+    } else if (stock == SUPERIA400) { kR=0.182f;kG=0.168f;kB=0.190f; nR=2.30f;nG=2.45f;nB=2.30f; blackTint=make_float3(0.016f,0.022f,0.018f); sat_base=1.12f; bleach=0.55f;
+    } else if (stock == PRO400H) { kR=0.186f;kG=0.180f;kB=0.184f; nR=1.92f;nG=2.00f;nB=2.02f; blackTint=make_float3(0.016f,0.021f,0.021f); sat_base=0.88f; bleach=0.95f;
+    } else if (stock == CINESTILL800T) { kR=0.175f;kG=0.185f;kB=0.160f; nR=2.10f;nG=2.15f;nB=2.00f; blackTint=make_float3(0.012f,0.020f,0.022f); sat_base=1.05f; bleach=0.60f;
+    } else if (stock == VISION3_250D) { kR=0.180f;kG=0.180f;kB=0.180f; nR=2.20f;nG=2.20f;nB=2.22f; blackTint=make_float3(0.016f,0.016f,0.016f); sat_base=1.00f; bleach=0.60f;
+    } else if (stock == VISION3_500T) { kR=0.174f;kG=0.180f;kB=0.192f; nR=2.10f;nG=2.15f;nB=2.20f; blackTint=make_float3(0.016f,0.018f,0.020f); sat_base=0.98f; bleach=0.62f;
+    } else if (stock == VELVIA50) { kR=0.180f;kG=0.178f;kB=0.176f; nR=2.80f;nG=2.90f;nB=3.00f; blackTint=make_float3(0.008f,0.008f,0.008f); sat_base=1.34f; bleach=0.40f;
+    } else if (stock == PROVIA100F) { kR=0.180f;kG=0.180f;kB=0.180f; nR=2.60f;nG=2.65f;nB=2.70f; blackTint=make_float3(0.010f,0.012f,0.012f); sat_base=1.16f; bleach=0.42f;
+    } else if (stock == EKTACHROME100) { kR=0.184f;kG=0.180f;kB=0.170f; nR=2.60f;nG=2.62f;nB=2.68f; blackTint=make_float3(0.008f,0.012f,0.012f); sat_base=1.18f; bleach=0.40f;
+    } else if (stock == KODACHROME64) { kR=0.162f;kG=0.180f;kB=0.198f; nR=2.55f;nG=2.62f;nB=2.78f; blackTint=make_float3(0.012f,0.012f,0.012f); sat_base=1.14f; bleach=0.44f;
+    } else if (stock == TRIX400) { isBW=1; bwW=make_float3(0.28f,0.62f,0.10f); nR=2.55f; kR=0.18f; blackTint=make_float3(0.018f,0.018f,0.018f); bleach=0.40f;
+    } else if (stock == HP5) { isBW=1; bwW=make_float3(0.31f,0.59f,0.10f); nR=2.25f; kR=0.18f; blackTint=make_float3(0.022f,0.022f,0.022f); bleach=0.50f;
+    } else if (stock == TMAX400) { isBW=1; bwW=make_float3(0.30f,0.60f,0.10f); nR=2.75f; kR=0.18f; blackTint=make_float3(0.014f,0.014f,0.014f); bleach=0.35f;
+    }
+
+    float3 orig = make_float3(p_R, p_G, p_B);
+    const float knee = 0.82f;
+
+    // --- siyah-beyaz yolu ---
+    if (isBW) {
+        float E = lin.x * bwW.x + lin.y * bwW.y + lin.z * bwW.z;
+        float v = naka(E, kR, nR);
+        v = blackTint.x + (1.0f - blackTint.x) * v;
+        v = contrast_pivot_p(v, contrast, contrast_pivot_pt);
+        v = shadow_lift_v(v, shadow_detail, 1.0f - smoothstep_f(0.0f, 0.55f, v));
+        if (print_look != PNONE && print_strength > 0.0f) {
+            float pc = 1.22f, blk = 0.0f;
+            if (print_look == KODAK2393) pc = 1.35f;
+            else if (print_look == FUJI3513) pc = 1.20f;
+            else if (print_look == BLEACHBYPASS) pc = 1.55f;
+            else if (print_look == VINTAGE) { pc = 0.80f; blk = 0.10f; }
+            else if (print_look == TEALORANGE) pc = 1.25f;
+            float pv = blk + (1.0f - blk) * v;
+            pv = contrast_pivot(pv, pc);
+            v = lerpf(v, pv, print_strength);
+        }
+        float hb = clampf01(smoothstep_f(0.38f, 0.95f, v) * bleach * highlight_bleach);
+        v = lerpf(v, 1.0f, hb);
+        v = lgg(v, lift, gamma, gain);
+        v = clampf01(soft_shoulder(v, knee));
+        return make_float3(lerpf(orig.x, v, mix_amount), lerpf(orig.y, v, mix_amount), lerpf(orig.z, v, mix_amount));
+    }
+
+    // --- renkli yol ---
+    float3 c = make_float3(naka(lin.x, kR, nR), naka(lin.y, kG, nG), naka(lin.z, kB, nB));
+    c = make_float3(blackTint.x + (1.0f - blackTint.x) * c.x,
+                    blackTint.y + (1.0f - blackTint.y) * c.y,
+                    blackTint.z + (1.0f - blackTint.z) * c.z);
+    c = make_float3(contrast_pivot_p(c.x, contrast, contrast_pivot_pt), contrast_pivot_p(c.y, contrast, contrast_pivot_pt), contrast_pivot_p(c.z, contrast, contrast_pivot_pt));
+
+    // golge lift/expand (luma-maskeli): koyu tonlari acar, scope'ta dar bant yerine yayilir
+    float sd_w = 1.0f - smoothstep_f(0.0f, 0.55f, luma709(c));
+    c = make_float3(shadow_lift_v(c.x, shadow_detail, sd_w), shadow_lift_v(c.y, shadow_detail, sd_w), shadow_lift_v(c.z, shadow_detail, sd_w));
+
+    float satTotal = sat_base * saturation;
+    float luma = luma709(c);
+    c = make_float3(luma + (c.x - luma) * satTotal, luma + (c.y - luma) * satTotal, luma + (c.z - luma) * satTotal);
+
+    float luma2 = luma709(c);
+    float hb = clampf01(smoothstep_f(0.38f, 0.95f, luma2) * bleach * highlight_bleach);
+    float3 pw = make_float3(1.000f, 0.985f, 0.940f);
+    c = make_float3(lerpf(c.x, pw.x, hb), lerpf(c.y, pw.y, hb), lerpf(c.z, pw.z, hb));
+
+    c = apply_print(c, print_look, print_strength);
+
+    c = chroma_rolloff(c, chroma_protect);
+
+    // --- son trim: Lift / Gamma / Gain (print'ten sonra, en altta) ---
+    c = make_float3(lgg(c.x, lift, gamma, gain), lgg(c.y, lift, gamma, gain), lgg(c.z, lift, gamma, gain));
+
+    c = make_float3(soft_shoulder(c.x, knee), soft_shoulder(c.y, knee), soft_shoulder(c.z, knee));
+    c = make_float3(clampf01(c.x), clampf01(c.y), clampf01(c.z));
+
+    return make_float3(lerpf(orig.x, c.x, mix_amount), lerpf(orig.y, c.y, mix_amount), lerpf(orig.z, c.z, mix_amount));
+}
