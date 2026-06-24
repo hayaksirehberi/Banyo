@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" width="1200" height="400" role="img" aria-label="Banyo - Film Emulation for DaVinci Resolve">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0c0b0e"/>
+      <stop offset="1" stop-color="#16131a"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="42%" r="60%">
+      <stop offset="0" stop-color="#c8602e" stop-opacity="0.30"/>
+      <stop offset="0.55" stop-color="#7a2f1f" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1200" height="400" fill="url(#bg)"/>
+  <rect width="1200" height="400" fill="url(#glow)"/>
+
+  <!-- faint RGB characteristic curves (color-science motif) -->
+  <g fill="none" stroke-width="3" opacity="0.22" stroke-linecap="round">
+    <path d="M120 300 C 380 300, 520 110, 1080 105" stroke="#e0524a"/>
+    <path d="M120 312 C 400 312, 540 130, 1080 120" stroke="#46c06a"/>
+    <path d="M120 324 C 420 324, 560 150, 1080 138" stroke="#4f86e8"/>
+  </g>
+
+  <!-- film strip: top -->
+  <rect x="0" y="0" width="1200" height="40" fill="#050406"/>
+  <g fill="#e8e1d4" opacity="0.85">
+    <rect x="24" y="14" width="26" height="12" rx="2"/><rect x="78" y="14" width="26" height="12" rx="2"/><rect x="132" y="14" width="26" height="12" rx="2"/><rect x="186" y="14" width="26" height="12" rx="2"/><rect x="240" y="14" width="26" height="12" rx="2"/><rect x="294" y="14" width="26" height="12" rx="2"/><rect x="348" y="14" width="26" height="12" rx="2"/><rect x="402" y="14" width="26" height="12" rx="2"/><rect x="456" y="14" width="26" height="12" rx="2"/><rect x="510" y="14" width="26" height="12" rx="2"/><rect x="564" y="14" width="26" height="12" rx="2"/><rect x="618" y="14" width="26" height="12" rx="2"/><rect x="672" y="14" width="26" height="12" rx="2"/><rect x="726" y="14" width="26" height="12" rx="2"/><rect x="780" y="14" width="26" height="12" rx="2"/><rect x="834" y="14" width="26" height="12" rx="2"/><rect x="888" y="14" width="26" height="12" rx="2"/><rect x="942" y="14" width="26" height="12" rx="2"/><rect x="996" y="14" width="26" height="12" rx="2"/><rect x="1050" y="14" width="26" height="12" rx="2"/><rect x="1104" y="14" width="26" height="12" rx="2"/><rect x="1158" y="14" width="18" height="12" rx="2"/>
+  </g>
+  <!-- film strip: bottom -->
+  <rect x="0" y="360" width="1200" height="40" fill="#050406"/>
+  <g fill="#e8e1d4" opacity="0.85">
+    <rect x="24" y="374" width="26" height="12" rx="2"/><rect x="78" y="374" width="26" height="12" rx="2"/><rect x="132" y="374" width="26" height="12" rx="2"/><rect x="186" y="374" width="26" height="12" rx="2"/><rect x="240" y="374" width="26" height="12" rx="2"/><rect x="294" y="374" width="26" height="12" rx="2"/><rect x="348" y="374" width="26" height="12" rx="2"/><rect x="402" y="374" width="26" height="12" rx="2"/><rect x="456" y="374" width="26" height="12" rx="2"/><rect x="510" y="374" width="26" height="12" rx="2"/><rect x="564" y="374" width="26" height="12" rx="2"/><rect x="618" y="374" width="26" height="12" rx="2"/><rect x="672" y="374" width="26" height="12" rx="2"/><rect x="726" y="374" width="26" height="12" rx="2"/><rect x="780" y="374" width="26" height="12" rx="2"/><rect x="834" y="374" width="26" height="12" rx="2"/><rect x="888" y="374" width="26" height="12" rx="2"/><rect x="942" y="374" width="26" height="12" rx="2"/><rect x="996" y="374" width="26" height="12" rx="2"/><rect x="1050" y="374" width="26" height="12" rx="2"/><rect x="1104" y="374" width="26" height="12" rx="2"/><rect x="1158" y="374" width="18" height="12" rx="2"/>
+  </g>
+
+  <!-- wordmark -->
+  <text x="600" y="205" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="128" font-weight="700" letter-spacing="14" fill="#f4eee3">BANYO</text>
+  <text x="600" y="252" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="21" font-weight="500" letter-spacing="9" fill="#a59c8d">FILM EMULATION · DAVINCI RESOLVE</text>
+  <text x="600" y="300" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="24" fill="#d98a5b">develop your footage.</text>
+</svg>

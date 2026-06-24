@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/banner.svg" alt="Banyo — Film Emulation for DaVinci Resolve" width="100%">
+</p>
+
 # 🛁 Banyo — Film Emulation for DaVinci Resolve
 
 **Develop your footage.** A single-node, fully procedural analog **film emulation
@@ -65,6 +69,10 @@ Banyo models each of these explicitly rather than approximating them with a curv
 a color wheel.
 
 ## Pipeline architecture
+
+<p align="center">
+  <img src="assets/pipeline.svg" alt="Banyo processing pipeline" width="620">
+</p>
 
 Pixels flow top-to-bottom. Stages in *italics* are user-defaulted to neutral/off.
 
