@@ -1,0 +1,14 @@
+{
+  "name": "Cinestill 800T + Teal & Orange",
+  "description": "Tungsten neon — halation-friendly negative, modern split-tone print",
+  "stock": "CINESTILL800T",
+  "print_look": "TEALORANGE",
+  "input_cs": "REC709",
+  "filmic_map": true,
+  "exposure": -0.3,
+  "print_strength": 0.75,
+  "shadow_detail": 0.4,
+  "contrast": 0.82,
+  "temperature": 0.05,
+  "highlight_bleach": 1.1
+}

@@ -2,7 +2,24 @@
 
 All notable changes to Banyo are documented here.
 
-## [1.1.0] — Unreleased
+## [1.2.0] — Unreleased
+
+### Added
+- **Golden test grid** (`tools/compare.py`): 50×17×7×2 reference evaluations on
+  Rec.709 input; cell-based `golden.json` and `diff-report.md`.
+- **Stock parameter tables** in `Banyo.dctl` — `__CONSTANT__` arrays indexed by
+  film-stock combo (replaces 17-branch `if/else`).
+- **PowerGrade manifests** in `presets/` — starter look parameter sets.
+- `tools/dctl_array_test.dctl` — minimal compile check for constant float arrays.
+
+### Changed
+- **B&W print path** now uses the full `apply_print()` pipeline (split-tone,
+  midtone saturation, highlight desat). Only **B&W × print** combinations are
+  affected; color path unchanged. See `tools/golden/diff-report.md` from the
+  v1.1.0 → v1.2.0 transition record.
+- README: input + Filmic Log Mapping workflow table.
+
+## [1.1.0] — 2026-07-02
 
 ### Added
 - **Log input color spaces:** DaVinci Intermediate (BMD whitepaper constants),

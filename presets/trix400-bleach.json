@@ -1,0 +1,14 @@
+{
+  "name": "Tri-X 400 + Bleach Bypass",
+  "description": "B&W silver retention — high contrast, muted tones",
+  "stock": "TRIX400",
+  "print_look": "BLEACHBYPASS",
+  "input_cs": "REC709",
+  "filmic_map": true,
+  "exposure": -0.5,
+  "print_strength": 0.85,
+  "shadow_detail": 0.45,
+  "contrast": 0.9,
+  "saturation": 0.0,
+  "highlight_bleach": 0.8
+}

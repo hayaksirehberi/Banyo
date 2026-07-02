@@ -8,6 +8,7 @@
 //  ARRI LogC3 / Sony S-Log3 / ACEScct (Rec.709 projede Input = Rec.709).
 //
 //  (c) Banyo  -  ucretsiz / free
+//  Version: 1.2.0
 // ============================================================================
 
 // UI notu: Resolve paneli tipe gore gruplar (once slider'lar tanim sirasiyla,
@@ -129,6 +130,24 @@ __DEVICE__ inline float3 chroma_rolloff(float3 c, float amount) {
     return make_float3(L + dev.x * scale, L + dev.y * scale, L + dev.z * scale);
 }
 
+// Stok tablolari — combo index sirasiyla (PORTRA160=0 ... TMAX400=16)
+__CONSTANT__ int STOCK_N = 17;
+__CONSTANT__ float ST_kR[17] = {0.165f,0.160f,0.162f,0.150f,0.180f,0.182f,0.186f,0.175f,0.180f,0.174f,0.180f,0.180f,0.184f,0.162f,0.180f,0.180f,0.180f};
+__CONSTANT__ float ST_kG[17] = {0.180f,0.180f,0.180f,0.175f,0.180f,0.168f,0.180f,0.185f,0.180f,0.180f,0.178f,0.180f,0.180f,0.180f,0.180f,0.180f,0.180f};
+__CONSTANT__ float ST_kB[17] = {0.205f,0.208f,0.206f,0.220f,0.176f,0.190f,0.184f,0.160f,0.180f,0.192f,0.176f,0.180f,0.170f,0.198f,0.180f,0.180f,0.180f};
+__CONSTANT__ float ST_nR[17] = {2.00f,1.95f,2.05f,2.10f,2.55f,2.30f,1.92f,2.10f,2.20f,2.10f,2.80f,2.60f,2.60f,2.55f,2.55f,2.25f,2.75f};
+__CONSTANT__ float ST_nG[17] = {2.05f,2.00f,2.10f,2.10f,2.60f,2.45f,2.00f,2.15f,2.20f,2.15f,2.90f,2.65f,2.62f,2.62f,2.25f,2.25f,2.75f};
+__CONSTANT__ float ST_nB[17] = {2.10f,2.05f,2.15f,2.00f,2.65f,2.30f,2.02f,2.00f,2.22f,2.20f,3.00f,2.70f,2.68f,2.78f,2.30f,2.30f,3.00f};
+__CONSTANT__ float ST_btR[17] = {0.020f,0.024f,0.026f,0.028f,0.010f,0.016f,0.016f,0.012f,0.016f,0.016f,0.008f,0.010f,0.008f,0.012f,0.018f,0.022f,0.014f};
+__CONSTANT__ float ST_btG[17] = {0.018f,0.019f,0.020f,0.020f,0.012f,0.022f,0.021f,0.020f,0.016f,0.018f,0.008f,0.012f,0.012f,0.012f,0.018f,0.022f,0.014f};
+__CONSTANT__ float ST_btB[17] = {0.018f,0.020f,0.021f,0.014f,0.012f,0.018f,0.021f,0.022f,0.016f,0.020f,0.008f,0.012f,0.012f,0.012f,0.018f,0.022f,0.014f};
+__CONSTANT__ float ST_sat[17] = {0.95f,0.92f,0.96f,1.10f,1.18f,1.12f,0.88f,1.05f,1.00f,0.98f,1.34f,1.16f,1.18f,1.14f,1.00f,1.00f,1.00f};
+__CONSTANT__ float ST_bleach[17] = {0.75f,0.85f,0.70f,0.55f,0.45f,0.55f,0.95f,0.60f,0.60f,0.62f,0.40f,0.42f,0.40f,0.44f,0.40f,0.50f,0.35f};
+__CONSTANT__ float ST_isBW[17] = {0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,1.0f,1.0f,1.0f};
+__CONSTANT__ float ST_bwWx[17] = {0.30f,0.30f,0.30f,0.30f,0.30f,0.30f,0.30f,0.30f,0.30f,0.30f,0.30f,0.30f,0.30f,0.30f,0.28f,0.31f,0.30f};
+__CONSTANT__ float ST_bwWy[17] = {0.59f,0.59f,0.59f,0.59f,0.59f,0.59f,0.59f,0.59f,0.59f,0.59f,0.59f,0.59f,0.59f,0.59f,0.62f,0.59f,0.60f};
+__CONSTANT__ float ST_bwWz[17] = {0.11f,0.11f,0.11f,0.11f,0.11f,0.11f,0.11f,0.11f,0.11f,0.11f,0.11f,0.11f,0.11f,0.11f,0.10f,0.10f,0.10f};
+
 // PRINT emulasyonu: golge tintindeki mavi (sTint.z) v10'da kisildi
 __DEVICE__ inline float3 apply_print(float3 c, int look, float strength) {
     if (look == PNONE || strength <= 0.0f) return c;
@@ -209,33 +228,15 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
     float fl = shadow_detail * 0.010f;
     lin = make_float3(lin.x + fl, lin.y + fl, lin.z + fl);
 
-    // --- stok parametreleri (blackTint mavi baskinligi v10'da notrlendi) ---
-    float kR = 0.18f, kG = 0.18f, kB = 0.18f;
-    float nR = 2.20f, nG = 2.25f, nB = 2.30f;
-    float3 blackTint = make_float3(0.015f, 0.016f, 0.016f);
-    float sat_base = 1.0f;
-    float bleach = 0.6f;
-    int isBW = 0;
-    float3 bwW = make_float3(0.30f, 0.59f, 0.11f);
-
-    if (stock == PORTRA160) { kR=0.165f;kG=0.180f;kB=0.205f; nR=2.00f;nG=2.05f;nB=2.10f; blackTint=make_float3(0.020f,0.018f,0.018f); sat_base=0.95f; bleach=0.75f;
-    } else if (stock == PORTRA400) { kR=0.160f;kG=0.180f;kB=0.208f; nR=1.95f;nG=2.00f;nB=2.05f; blackTint=make_float3(0.024f,0.019f,0.020f); sat_base=0.92f; bleach=0.85f;
-    } else if (stock == PORTRA800) { kR=0.162f;kG=0.180f;kB=0.206f; nR=2.05f;nG=2.10f;nB=2.15f; blackTint=make_float3(0.026f,0.020f,0.021f); sat_base=0.96f; bleach=0.70f;
-    } else if (stock == GOLD200) { kR=0.150f;kG=0.175f;kB=0.220f; nR=2.10f;nG=2.10f;nB=2.00f; blackTint=make_float3(0.028f,0.020f,0.014f); sat_base=1.10f; bleach=0.55f;
-    } else if (stock == EKTAR100) { kR=0.180f;kG=0.180f;kB=0.176f; nR=2.55f;nG=2.60f;nB=2.65f; blackTint=make_float3(0.010f,0.012f,0.012f); sat_base=1.18f; bleach=0.45f;
-    } else if (stock == SUPERIA400) { kR=0.182f;kG=0.168f;kB=0.190f; nR=2.30f;nG=2.45f;nB=2.30f; blackTint=make_float3(0.016f,0.022f,0.018f); sat_base=1.12f; bleach=0.55f;
-    } else if (stock == PRO400H) { kR=0.186f;kG=0.180f;kB=0.184f; nR=1.92f;nG=2.00f;nB=2.02f; blackTint=make_float3(0.016f,0.021f,0.021f); sat_base=0.88f; bleach=0.95f;
-    } else if (stock == CINESTILL800T) { kR=0.175f;kG=0.185f;kB=0.160f; nR=2.10f;nG=2.15f;nB=2.00f; blackTint=make_float3(0.012f,0.020f,0.022f); sat_base=1.05f; bleach=0.60f;
-    } else if (stock == VISION3_250D) { kR=0.180f;kG=0.180f;kB=0.180f; nR=2.20f;nG=2.20f;nB=2.22f; blackTint=make_float3(0.016f,0.016f,0.016f); sat_base=1.00f; bleach=0.60f;
-    } else if (stock == VISION3_500T) { kR=0.174f;kG=0.180f;kB=0.192f; nR=2.10f;nG=2.15f;nB=2.20f; blackTint=make_float3(0.016f,0.018f,0.020f); sat_base=0.98f; bleach=0.62f;
-    } else if (stock == VELVIA50) { kR=0.180f;kG=0.178f;kB=0.176f; nR=2.80f;nG=2.90f;nB=3.00f; blackTint=make_float3(0.008f,0.008f,0.008f); sat_base=1.34f; bleach=0.40f;
-    } else if (stock == PROVIA100F) { kR=0.180f;kG=0.180f;kB=0.180f; nR=2.60f;nG=2.65f;nB=2.70f; blackTint=make_float3(0.010f,0.012f,0.012f); sat_base=1.16f; bleach=0.42f;
-    } else if (stock == EKTACHROME100) { kR=0.184f;kG=0.180f;kB=0.170f; nR=2.60f;nG=2.62f;nB=2.68f; blackTint=make_float3(0.008f,0.012f,0.012f); sat_base=1.18f; bleach=0.40f;
-    } else if (stock == KODACHROME64) { kR=0.162f;kG=0.180f;kB=0.198f; nR=2.55f;nG=2.62f;nB=2.78f; blackTint=make_float3(0.012f,0.012f,0.012f); sat_base=1.14f; bleach=0.44f;
-    } else if (stock == TRIX400) { isBW=1; bwW=make_float3(0.28f,0.62f,0.10f); nR=2.55f; kR=0.18f; blackTint=make_float3(0.018f,0.018f,0.018f); bleach=0.40f;
-    } else if (stock == HP5) { isBW=1; bwW=make_float3(0.31f,0.59f,0.10f); nR=2.25f; kR=0.18f; blackTint=make_float3(0.022f,0.022f,0.022f); bleach=0.50f;
-    } else if (stock == TMAX400) { isBW=1; bwW=make_float3(0.30f,0.60f,0.10f); nR=2.75f; kR=0.18f; blackTint=make_float3(0.014f,0.014f,0.014f); bleach=0.35f;
-    }
+    // --- stok parametreleri (tablo: stock combo index) ---
+    int s = stock;
+    float kR = ST_kR[s], kG = ST_kG[s], kB = ST_kB[s];
+    float nR = ST_nR[s], nG = ST_nG[s], nB = ST_nB[s];
+    float3 blackTint = make_float3(ST_btR[s], ST_btG[s], ST_btB[s]);
+    float sat_base = ST_sat[s];
+    float bleach = ST_bleach[s];
+    int isBW = ST_isBW[s] > 0.5f ? 1 : 0;
+    float3 bwW = make_float3(ST_bwWx[s], ST_bwWy[s], ST_bwWz[s]);
 
     float3 orig = make_float3(p_R, p_G, p_B);
     const float knee = 0.82f;
@@ -249,15 +250,8 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
         v = blackTint.x + (1.0f - blackTint.x) * v;
         v = contrast_pivot_p(v, contrast, contrast_pivot_pt);
         if (print_look != PNONE && print_strength > 0.0f) {
-            float pc = 1.22f, blk = 0.0f;
-            if (print_look == KODAK2393) pc = 1.35f;
-            else if (print_look == FUJI3513) pc = 1.20f;
-            else if (print_look == BLEACHBYPASS) pc = 1.55f;
-            else if (print_look == VINTAGE) { pc = 0.80f; blk = 0.10f; }
-            else if (print_look == TEALORANGE) pc = 1.25f;
-            float pv = blk + (1.0f - blk) * v;
-            pv = contrast_pivot(pv, pc);
-            v = lerpf(v, pv, print_strength);
+            float3 bw = apply_print(make_float3(v, v, v), print_look, print_strength);
+            v = bw.x;
         }
         float hb = clampf01(smoothstep_f(0.38f, 0.95f, v) * bleach * highlight_bleach);
         v = lerpf(v, 1.0f, hb);

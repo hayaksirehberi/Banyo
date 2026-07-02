@@ -1,0 +1,15 @@
+{
+  "name": "Portra 400 + Kodak 2383",
+  "description": "Default cinema look — warm negative, classic print",
+  "stock": "PORTRA400",
+  "print_look": "KODAK2383",
+  "input_cs": "REC709",
+  "filmic_map": true,
+  "exposure": -0.5,
+  "print_strength": 0.8,
+  "shadow_detail": 0.4,
+  "contrast": 0.8,
+  "contrast_pivot_pt": 0.5,
+  "saturation": 1.0,
+  "highlight_bleach": 1.0
+}

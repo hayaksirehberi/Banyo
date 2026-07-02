@@ -294,7 +294,7 @@ the official DCTL spec — it compiles identically on **Metal (macOS)**,
 ## Recommended workflow
 
 1. Put Banyo on its own node, early in the chain.
-2. Set **Input Color Space** to match your timeline (Rec.709 for a standard project).
+2. Set **Input Color Space** to match your timeline (see table below).
 3. Choose a **Film Stock**, then a **Print Look**.
 4. Balance with **Exposure / Temperature / Tint**, shape tone with **Contrast +
    Pivot** and **Shadow Detail**, then fine-tune **Saturation / Highlight Bleach**.
@@ -303,6 +303,25 @@ the official DCTL spec — it compiles identically on **Metal (macOS)**,
    Film Grain and Halation OFX pair well) — Banyo is the color/tonal engine,
    intentionally not a texture plugin. A DCTL cannot animate grain (the API exposes
    no frame clock), so this separation is honest engineering, not laziness.
+
+### Input + Filmic Log Mapping
+
+All inputs are decoded to scene-linear first, then remapped into the same
+`lin_to_cineon^2.4` working space when **Filmic Log Mapping** is ON (default).
+There is no “double log” — log and Rec.709 sources converge before the response
+curve. Log footage often carries a wider dynamic range, so you may need slightly
+more exposure or contrast trimming than a Rec.709 source.
+
+| Timeline / footage | Input Color Space | Filmic Log Mapping | Notes |
+|---|---|---|---|
+| Standard Rec.709 | Rec.709 | ON (default) | Intended tuning path |
+| DaVinci Wide Gamut | DaVinci Intermediate | ON | DWG pipeline |
+| ACES | ACEScct | ON | Wider DR — trim exposure/contrast as needed |
+| ARRI / Sony log | LogC3 / S-Log3 | ON | Same working space; trim as needed |
+| Hard / creative | Rec.709 or Linear | OFF | Raw linear → naka; much more contrast |
+
+Starter looks: see [`presets/`](presets/) for parameter manifests you can dial in
+or save as PowerGrades from Resolve.
 
 ## Color management notes
 
@@ -319,6 +338,18 @@ the official DCTL spec — it compiles identically on **Metal (macOS)**,
 - **Look Amount** cross-fades toward the *bypassed input pixel* — i.e. exactly what
   you see when you disable the node. With a log input, values below 1.0 therefore
   blend toward the flat log image, which is the intended bypass-blend behaviour.
+
+## Developer tools
+
+Regression grid for the transform math (no Resolve required):
+
+```bash
+python3 -m pip install -r tools/requirements.txt
+python3 tools/compare.py --check    # compare against tools/golden/golden.json
+```
+
+Golden scope: Rec.709 input, 50 vectors × 17 stocks × 7 prints × Filmic ON/OFF.
+See [`GELISIM_PLANI.md`](GELISIM_PLANI.md) for the full roadmap.
 
 ## Limitations & honesty
 
