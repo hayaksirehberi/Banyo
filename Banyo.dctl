@@ -4,16 +4,15 @@
 //  Karelerini banyoya sok. Tek node film look DCTL:
 //  per-stok negatif karakter + gomulu print emulasyonu (Kodak 2383 / Fuji 3513
 //  ve dahasi), highlight bleach, chroma rolloff, temp/tint, contrast + pivot.
-//  17 film stogu. Giris LINEER beklenir (Rec.709 projede Input = Rec.709).
+//  17 film stogu. Giris: Rec.709 / G2.4 / Linear / Cineon / DaVinci Intermediate /
+//  ARRI LogC3 / Sony S-Log3 / ACEScct (Rec.709 projede Input = Rec.709).
 //
 //  (c) Banyo  -  ucretsiz / free
 // ============================================================================
 
-DEFINE_UI_PARAMS(stock, Film Stock, DCTLUI_COMBO_BOX, 1, {PORTRA160, PORTRA400, PORTRA800, GOLD200, EKTAR100, SUPERIA400, PRO400H, CINESTILL800T, VISION3_250D, VISION3_500T, VELVIA50, PROVIA100F, EKTACHROME100, KODACHROME64, TRIX400, HP5, TMAX400}, {Kodak Portra 160, Kodak Portra 400, Kodak Portra 800, Kodak Gold 200, Kodak Ektar 100, Fuji Superia 400, Fuji Pro 400H, Cinestill 800T, Kodak Vision3 250D, Kodak Vision3 500T, Fuji Velvia 50, Fuji Provia 100F, Kodak Ektachrome E100, Kodak Kodachrome 64, Kodak Tri-X 400, Ilford HP5, Kodak T-Max 400})
-DEFINE_UI_PARAMS(input_cs, Input Color Space, DCTLUI_COMBO_BOX, 0, {REC709, REC709G24, LINEARIN, CINEON}, {Rec.709, Rec.709 Gamma 2.4, Linear, Cineon Log})
-DEFINE_UI_PARAMS(filmic_map, Filmic Log Mapping, DCTLUI_CHECK_BOX, 0)
-DEFINE_UI_PARAMS(print_look, Print Look, DCTLUI_COMBO_BOX, 1, {PNONE, KODAK2383, KODAK2393, FUJI3513, BLEACHBYPASS, VINTAGE, TEALORANGE}, {None, Kodak 2383, Kodak 2393, Fuji 3513, Bleach Bypass, Vintage Fade, Teal and Orange})
-DEFINE_UI_PARAMS(print_strength, Print Strength, DCTLUI_SLIDER_FLOAT, 0.8, 0.0, 1.0, 0.01)
+// UI notu: Resolve paneli tipe gore gruplar (once slider'lar tanim sirasiyla,
+// sonra checkbox, en altta combo'lar). Slider sirasi colorist akisina goredir:
+// pozlama/WB -> ton -> renk -> print -> cikis trim.
 DEFINE_UI_PARAMS(exposure, Exposure Stops, DCTLUI_SLIDER_FLOAT, -0.5, -4.0, 4.0, 0.01)
 DEFINE_UI_PARAMS(temp, Temperature, DCTLUI_SLIDER_FLOAT, 0.0, -1.0, 1.0, 0.01)
 DEFINE_UI_PARAMS(tint, Tint, DCTLUI_SLIDER_FLOAT, 0.0, -1.0, 1.0, 0.01)
@@ -23,10 +22,15 @@ DEFINE_UI_PARAMS(shadow_detail, Shadow Detail, DCTLUI_SLIDER_FLOAT, 0.4, 0.0, 1.
 DEFINE_UI_PARAMS(saturation, Saturation, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 2.0, 0.01)
 DEFINE_UI_PARAMS(highlight_bleach, Highlight Bleach, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 2.0, 0.01)
 DEFINE_UI_PARAMS(chroma_protect, Chroma Rolloff, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 1.0, 0.01)
+DEFINE_UI_PARAMS(print_strength, Print Strength, DCTLUI_SLIDER_FLOAT, 0.8, 0.0, 1.0, 0.01)
 DEFINE_UI_PARAMS(lift, Lift, DCTLUI_SLIDER_FLOAT, 0.0, -0.5, 0.5, 0.001)
 DEFINE_UI_PARAMS(gamma, Gamma, DCTLUI_SLIDER_FLOAT, 1.0, 0.2, 3.0, 0.01)
 DEFINE_UI_PARAMS(gain, Gain, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 2.0, 0.01)
 DEFINE_UI_PARAMS(mix_amount, Look Amount, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 1.0, 0.01)
+DEFINE_UI_PARAMS(filmic_map, Filmic Log Mapping, DCTLUI_CHECK_BOX, 1)
+DEFINE_UI_PARAMS(stock, Film Stock, DCTLUI_COMBO_BOX, 1, {PORTRA160, PORTRA400, PORTRA800, GOLD200, EKTAR100, SUPERIA400, PRO400H, CINESTILL800T, VISION3_250D, VISION3_500T, VELVIA50, PROVIA100F, EKTACHROME100, KODACHROME64, TRIX400, HP5, TMAX400}, {Kodak Portra 160, Kodak Portra 400, Kodak Portra 800, Kodak Gold 200, Kodak Ektar 100, Fuji Superia 400, Fuji Pro 400H, Cinestill 800T, Kodak Vision3 250D, Kodak Vision3 500T, Fuji Velvia 50, Fuji Provia 100F, Kodak Ektachrome E100, Kodak Kodachrome 64, Kodak Tri-X 400, Ilford HP5, Kodak T-Max 400})
+DEFINE_UI_PARAMS(print_look, Print Look, DCTLUI_COMBO_BOX, 1, {PNONE, KODAK2383, KODAK2393, FUJI3513, BLEACHBYPASS, VINTAGE, TEALORANGE}, {None, Kodak 2383, Kodak 2393, Fuji 3513, Bleach Bypass, Vintage Fade, Teal and Orange})
+DEFINE_UI_PARAMS(input_cs, Input Color Space, DCTLUI_COMBO_BOX, 0, {REC709, REC709G24, LINEARIN, CINEON, DVINT, LOGC3, SLOG3, ACESCCT}, {Rec.709, Rec.709 Gamma 2.4, Linear, Cineon Log, DaVinci Intermediate, ARRI LogC3, Sony S-Log3, ACEScct})
 
 // ----------------------------------------------------------------------------
 __DEVICE__ inline float clampf01(float x) { return _fmaxf(0.0f, _fminf(1.0f, x)); }
@@ -69,6 +73,31 @@ __DEVICE__ inline float lin_to_cineon(float l) {
     const float b = 0.010797752f;
     float code = 685.0f + 300.0f * _log10f(_fmaxf(1e-10f, l * (1.0f - b) + b));
     return code / 1023.0f;
+}
+// DaVinci Intermediate -> linear (BMD whitepaper sabitleri)
+__DEVICE__ inline float dvint_to_lin(float V) {
+    const float A = 0.0075f, B = 7.0f, C = 0.07329248f, M = 10.44426855f;
+    const float LOG_CUT = 0.02740668f;
+    if (V > LOG_CUT) return _powf(2.0f, V / C - B) - A;
+    return V / M;
+}
+// ARRI LogC3 (EI 800) -> linear
+__DEVICE__ inline float logc3_to_lin(float t) {
+    const float cut = 0.010591f, a = 5.555556f, b = 0.052272f;
+    const float c = 0.247190f, d = 0.385537f, e = 5.367655f, f = 0.092809f;
+    if (t > e * cut + f) return (_powf(10.0f, (t - d) / c) - b) / a;
+    return (t - f) / e;
+}
+// Sony S-Log3 -> linear
+__DEVICE__ inline float slog3_to_lin(float V) {
+    if (V >= 171.2102946929f / 1023.0f)
+        return _powf(10.0f, (V * 1023.0f - 420.0f) / 261.5f) * 0.19f - 0.01f;
+    return (V * 1023.0f - 95.0f) * 0.01125f / (171.2102946929f - 95.0f);
+}
+// ACEScct -> linear
+__DEVICE__ inline float acescct_to_lin(float V) {
+    if (V > 0.155251141552511f) return _powf(2.0f, V * 17.52f - 9.72f);
+    return (V - 0.0729055341958355f) / 10.5402377416545f;
 }
 __DEVICE__ inline float soft_shoulder(float x, float knee) {
     if (x <= knee) return _fmaxf(0.0f, x);
@@ -149,6 +178,14 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
         sl = make_float3(rec709_g24_to_lin(sl.x), rec709_g24_to_lin(sl.y), rec709_g24_to_lin(sl.z));
     } else if (input_cs == CINEON) {
         sl = make_float3(cineon_to_lin(sl.x), cineon_to_lin(sl.y), cineon_to_lin(sl.z));
+    } else if (input_cs == DVINT) {
+        sl = make_float3(dvint_to_lin(sl.x), dvint_to_lin(sl.y), dvint_to_lin(sl.z));
+    } else if (input_cs == LOGC3) {
+        sl = make_float3(logc3_to_lin(sl.x), logc3_to_lin(sl.y), logc3_to_lin(sl.z));
+    } else if (input_cs == SLOG3) {
+        sl = make_float3(slog3_to_lin(sl.x), slog3_to_lin(sl.y), slog3_to_lin(sl.z));
+    } else if (input_cs == ACESCCT) {
+        sl = make_float3(acescct_to_lin(sl.x), acescct_to_lin(sl.y), acescct_to_lin(sl.z));
     }
     float ev = _powf(2.0f, exposure);
     sl = make_float3(_fmaxf(0.0f, sl.x * ev), _fmaxf(0.0f, sl.y * ev), _fmaxf(0.0f, sl.z * ev));
@@ -156,15 +193,20 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
     float rG = 1.0f + temp * 0.20f + tint * 0.10f;
     float gG = 1.0f - tint * 0.20f;
     float bG = 1.0f - temp * 0.20f + tint * 0.10f;
-    sl = make_float3(_fmaxf(0.0f, sl.x * rG), _fmaxf(0.0f, sl.y * gG), _fmaxf(0.0f, sl.z * bG));
+    // luma-normalize: WB rengi kaydirir, pozlamayi degistirmez
+    float wbY = 0.2126f * rG + 0.7152f * gG + 0.0722f * bG;
+    float wbI = 1.0f / _fmaxf(1e-4f, wbY);
+    sl = make_float3(_fmaxf(0.0f, sl.x * rG * wbI), _fmaxf(0.0f, sl.y * gG * wbI), _fmaxf(0.0f, sl.z * bG * wbI));
 
     float3 lin = sl;
     if (filmic_map) {
         lin = make_float3(_powf(lin_to_cineon(sl.x), 2.4f), _powf(lin_to_cineon(sl.y), 2.4f), _powf(lin_to_cineon(sl.z), 2.4f));
     }
 
-    // --- SHADOW DETAIL: kucuk flare (toe'yu acar) + asagida cikis lift/expand ---
-    float fl = shadow_detail * 0.004f;
+    // --- SHADOW DETAIL 1/2: optik flare (egri ONCESI) ---
+    // Golgeleri naka'nin egimsiz olu bolgesinden cikarir; gercek ayrimi korur.
+    // Orta grinin yaninda ihmal edilir (0.18'e karsi <= 0.01).
+    float fl = shadow_detail * 0.010f;
     lin = make_float3(lin.x + fl, lin.y + fl, lin.z + fl);
 
     // --- stok parametreleri (blackTint mavi baskinligi v10'da notrlendi) ---
@@ -202,9 +244,10 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
     if (isBW) {
         float E = lin.x * bwW.x + lin.y * bwW.y + lin.z * bwW.z;
         float v = naka(E, kR, nR);
+        // toe genisletme fog'dan ONCE (renkli yol ile ayni gerekce)
+        v = shadow_lift_v(v, shadow_detail, 1.0f - smoothstep_f(0.0f, 0.45f, v));
         v = blackTint.x + (1.0f - blackTint.x) * v;
         v = contrast_pivot_p(v, contrast, contrast_pivot_pt);
-        v = shadow_lift_v(v, shadow_detail, 1.0f - smoothstep_f(0.0f, 0.55f, v));
         if (print_look != PNONE && print_strength > 0.0f) {
             float pc = 1.22f, blk = 0.0f;
             if (print_look == KODAK2393) pc = 1.35f;
@@ -225,14 +268,18 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
 
     // --- renkli yol ---
     float3 c = make_float3(naka(lin.x, kR, nR), naka(lin.y, kG, nG), naka(lin.z, kB, nB));
+
+    // --- SHADOW DETAIL 2/2: toe genisletme, FOG'DAN ONCE ---
+    // Fog'dan once uygulanir: gercek sinyal farklarini genisletir; fog'dan
+    // sonra uygulansa sadece fog pedestalini kaldirir, ayrim kazandirmaz
+    // (parade'de "yuksek ama sikisik bant" imzasinin sebebi buydu).
+    float sd_w = 1.0f - smoothstep_f(0.0f, 0.45f, luma709(c));
+    c = make_float3(shadow_lift_v(c.x, shadow_detail, sd_w), shadow_lift_v(c.y, shadow_detail, sd_w), shadow_lift_v(c.z, shadow_detail, sd_w));
+
     c = make_float3(blackTint.x + (1.0f - blackTint.x) * c.x,
                     blackTint.y + (1.0f - blackTint.y) * c.y,
                     blackTint.z + (1.0f - blackTint.z) * c.z);
     c = make_float3(contrast_pivot_p(c.x, contrast, contrast_pivot_pt), contrast_pivot_p(c.y, contrast, contrast_pivot_pt), contrast_pivot_p(c.z, contrast, contrast_pivot_pt));
-
-    // golge lift/expand (luma-maskeli): koyu tonlari acar, scope'ta dar bant yerine yayilir
-    float sd_w = 1.0f - smoothstep_f(0.0f, 0.55f, luma709(c));
-    c = make_float3(shadow_lift_v(c.x, shadow_detail, sd_w), shadow_lift_v(c.y, shadow_detail, sd_w), shadow_lift_v(c.z, shadow_detail, sd_w));
 
     float satTotal = sat_base * saturation;
     float luma = luma709(c);

@@ -46,7 +46,7 @@ dependencies. Everything is closed-form math evaluated per pixel, which means:
 - The look reacts correctly to exposure and white balance instead of breaking.
 - Highlights roll off smoothly rather than hard-clipping.
 - It is resolution- and bit-depth-independent.
-- It is fully inspectable and hackable (it's ~300 lines of readable DCTL).
+- It is fully inspectable and hackable (it's ~270 lines of readable DCTL).
 
 ## Design philosophy
 
@@ -79,20 +79,20 @@ Pixels flow top-to-bottom. Stages in *italics* are user-defaulted to neutral/off
 ```
  input pixel (display-encoded)
         │
-   1.  Input transform        → scene-linear   (Rec.709 EOTF / Gamma 2.4 / Linear / Cineon)
+   1.  Input transform        → scene-linear   (Rec.709 / G2.4 / Linear / Cineon / DaVinci Int. / LogC3 / S-Log3 / ACEScct)
    2.  Exposure               → ×2^EV          (linear)
    3.  Temperature / Tint     → RGB gains      (linear, camera-WB style)
-   4.  Filmic Log Mapping*    → optional Cineon-distributed working space
+   4.  Filmic Log Mapping     → Cineon-distributed working space (default ON)
    5.  Shadow-detail flare    → small toe lift before the response curve
         │
    6.  Negative response      → per-channel Naka–Rushton  (the characteristic curve)
-   7.  Base fog               → per-channel black lift / tint
-   8.  Contrast (pivoted)     → S-curve about a movable pivot
-   9.  Shadow detail (lift)   → luma-masked shadow expansion
+   7.  Shadow detail (expand) → luma-masked toe expansion, pre-fog
+   8.  Base fog               → per-channel black lift / tint
+   9.  Contrast (pivoted)     → S-curve about a movable pivot
   10.  Saturation             → luma-preserving, per-stock base × user
   11.  Highlight bleach       → desaturate + lift highlights toward warm white
         │
-  12.  Print emulation*       → contrast / midtone sat / split-tone / highlight desat
+  12.  Print emulation        → contrast / midtone sat / split-tone / highlight desat (default: Kodak 2383)
   13.  Chroma roll-off*       → gamut-safe compression of the most saturated pixels
   14.  Lift / Gamma / Gain    → final master trim
   15.  Soft-clip shoulder     → per-channel highlight knee → clamp [0,1]
@@ -117,18 +117,30 @@ color space is linearized accordingly:
   is kept separately for legacy matching.
 - **Cineon Log** uses the standard Kodak transfer (gamma 0.6, ref-black 95,
   ref-white 685).
+- **DaVinci Intermediate** uses the official BMD whitepaper constants — the natural
+  choice inside a DaVinci Wide Gamut pipeline.
+- **ARRI LogC3 (EI 800)**, **Sony S-Log3** and **ACEScct** use each vendor's published
+  transfer function, so log camera footage can feed Banyo directly.
+
+> **Note on gamut:** the log options decode the *transfer curve* only — primaries are
+> not converted. Since the per-stock model is a creative per-channel response (not a
+> colorimetric transform), this works well in practice, but footage in very wide gamuts
+> (e.g. S-Gamut3) will land slightly more saturated than a Rec.709 source would.
 
 ### 2–3. Exposure, Temperature, Tint
 Exposure is a power-of-two multiply in linear (`×2^EV`). Temperature and Tint are
 applied as **RGB channel gains in linear**, i.e. like a camera white-balance / on-lens
 filter, so they interact naturally with the downstream film curves instead of being a
-cosmetic post-tint.
+cosmetic post-tint. The gains are **luma-normalized** (Rec.709 weights), so shifting
+temperature changes color balance without shifting exposure.
 
-### 4. Filmic Log Mapping (optional, default OFF)
-When enabled, the working signal is remapped into a Cineon-log-distributed space
-(`(Cineon(linear))^2.4`) before the response curve. This mimics feeding the DCTL a
-log-graded scan and yields softer highlights, **at the cost of flattening per-stock
-separation** — hence it ships off.
+### 4. Filmic Log Mapping (default ON)
+The working signal is remapped into a Cineon-log-distributed space
+(`(Cineon(linear))^2.4`) before the response curve. Film density responds to *log*
+exposure, and the per-stock parameters are tuned in this working space — so this is
+the intended default. Turning it **off** feeds the response curve raw linear light:
+a much more contrasty, harder rendering with stronger per-stock separation. Treat
+OFF as an advanced / creative mode, not the neutral one.
 
 ### 6. Negative response — Naka–Rushton
 Each channel passes through the **Naka–Rushton / Michaelis–Menten** function:
@@ -145,7 +157,20 @@ maps `[0, ∞)` into `[0, 1)` with a natural toe and a highlight shoulder, **for
 - `n` is the slope/contrast. Per-channel `n` differences produce the
   **exposure-dependent crossover** that reads as "film."
 
-### 7–8. Base fog & pivoted contrast
+### 7. Shadow detail
+Two complementary toe controls keep shadow separation that the steep response curve
+(slope → 0 near black for `n ≈ 2`) would otherwise compress:
+
+- a **pre-curve optical flare** (up to `+0.010` linear) that lifts deep shadows out
+  of the response curve's dead zone *before* it is applied — negligible at mid-gray;
+- a **luma-masked toe expansion** applied to the response output **before base fog**.
+
+The ordering is the point: expansion before fog widens *real image differences*,
+whereas expansion after fog would merely raise the fog pedestal — producing the
+classic "high but crushed" shadow band on a parade scope. On a parade you can watch
+the crushed band spread back out *without* the black floor rising.
+
+### 8–9. Base fog & pivoted contrast
 A small per-channel **black lift** (`c = fog + (1−fog)·c`) sets the film-base density
 and its subtle color. Contrast is then an S-curve anchored at a **movable pivot**:
 
@@ -155,12 +180,6 @@ contrast(x) = P·(x/P)^c                  for x < P
 ```
 
 so you can decide whether contrast hinges around the shadows, mids, or highlights.
-
-### 9. Shadow detail
-Two complementary toe controls keep shadow separation that the steep response curve
-would otherwise compress: a tiny **pre-curve flare** and a **luma-masked gamma lift**
-applied only below mid-luma. On a parade scope you can watch the crushed shadow band
-spread back out.
 
 ### 10–11. Saturation & highlight bleach
 Saturation is luminance-preserving (`luma + (c−luma)·s`) using a per-stock base scaled
@@ -223,35 +242,54 @@ of simply piping everything through one external print LUT.
 
 ## Parameter reference
 
+Parameters are listed in UI order — sliders follow the grading workflow
+(exposure/WB → tone → color → print → output trim), then the toggle, then the
+selectors (Resolve always renders combo boxes last).
+
 | Parameter | Default | Range | Notes |
 |-----------|--------:|-------|-------|
-| Film Stock | Portra 400 | 17 stocks | Negative characteristic |
-| Input Color Space | Rec.709 | Rec.709 / Rec.709 Gamma 2.4 / Linear / Cineon | Rec.709 = true EOTF (shadow-safe) |
-| Filmic Log Mapping | Off | toggle | Log working space; softer but flatter |
-| Print Look | Kodak 2383 | 7 looks | Print-film character |
-| Print Strength | 0.8 | 0–1 | Blend of the print stage |
 | Exposure Stops | −0.5 | −4…+4 | Linear, ×2^EV |
-| Temperature | 0 | −1…+1 | Linear RGB gain (WB) |
-| Tint | 0 | −1…+1 | Linear RGB gain (WB) |
+| Temperature | 0 | −1…+1 | Luma-normalized linear RGB gain (WB) |
+| Tint | 0 | −1…+1 | Luma-normalized linear RGB gain (WB) |
 | Contrast | 0.8 | 0.3…2 | Pivoted S-curve |
 | Contrast Pivot | 0.5 | 0.2…0.8 | Hinge point of contrast |
-| Shadow Detail | 0.4 | 0–1 | Toe lift / shadow expansion |
+| Shadow Detail | 0.4 | 0–1 | Pre-curve flare + pre-fog toe expansion |
 | Saturation | 1.0 | 0–2 | Stock base × user |
 | Highlight Bleach | 1.0 | 0–2 | Desaturate + lift highlights |
 | Chroma Rolloff | 0.0 | 0–1 | Gamut compression of saturated pixels |
+| Print Strength | 0.8 | 0–1 | Blend of the print stage |
 | Lift | 0 | −0.5…0.5 | Master shadows (final trim) |
 | Gamma | 1.0 | 0.2…3 | Master mids (final trim) |
 | Gain | 1.0 | 0–2 | Master highlights / second exposure |
 | Look Amount | 1.0 | 0–1 | Blend with the original |
+| Filmic Log Mapping | On | toggle | Log working space (tuned default); off = raw linear, much harder contrast |
+| Film Stock | Portra 400 | 17 stocks | Negative characteristic |
+| Print Look | Kodak 2383 | 7 looks | Print-film character |
+| Input Color Space | Rec.709 | Rec.709 / G2.4 / Linear / Cineon / DaVinci Intermediate / ARRI LogC3 / Sony S-Log3 / ACEScct | Rec.709 = true EOTF (shadow-safe) |
 
 ## Installation
 
+### One-click install
+
+- **Windows:** double-click `install-windows.bat`
+- **macOS:** double-click `install-macos.command`
+  (first run may require: right-click → Open, or `chmod +x install-macos.command`)
+
+### Manual install
+
 1. Copy `Banyo.dctl` into Resolve's LUT directory:
    - **macOS:** `~/Library/Application Support/Blackmagic Design/DaVinci Resolve/LUT/`
-   - **Windows:** `%APPDATA%\Blackmagic Design\DaVinci Resolve\Support\LUT\`
-   - **Linux:** `~/.local/share/DaVinciResolve/LUT/`
+   - **Windows:** `%PROGRAMDATA%\Blackmagic Design\DaVinci Resolve\Support\LUT\`
+     (typically `C:\ProgramData\Blackmagic Design\DaVinci Resolve\Support\LUT\`)
+   - **Linux:** `~/.local/share/DaVinciResolve/LUT/` (or `/opt/resolve/LUT/`)
 2. In the Color page, right-click a node → **LUTs > Refresh**.
 3. Add a node → **Effects → ResolveFX Color → DCTL** → select **Banyo** from the list.
+
+### Cross-platform compatibility
+
+`Banyo.dctl` is pure ASCII, LF line endings, no BOM, and uses only functions from
+the official DCTL spec — it compiles identically on **Metal (macOS)**,
+**CUDA (NVIDIA)** and **OpenCL (AMD/Intel)** backends. No platform-specific code paths.
 
 ## Recommended workflow
 
@@ -261,16 +299,26 @@ of simply piping everything through one external print LUT.
 4. Balance with **Exposure / Temperature / Tint**, shape tone with **Contrast +
    Pivot** and **Shadow Detail**, then fine-tune **Saturation / Highlight Bleach**.
 5. Use **Lift / Gamma / Gain** as the final output trim.
-6. Add grain, halation, and gate-weave with your preferred dedicated tools — Banyo is
-   the color/tonal engine, intentionally not a texture plugin.
+6. Add grain, halation, and gate-weave with dedicated tools (Resolve's built-in
+   Film Grain and Halation OFX pair well) — Banyo is the color/tonal engine,
+   intentionally not a texture plugin. A DCTL cannot animate grain (the API exposes
+   no frame clock), so this separation is honest engineering, not laziness.
 
 ## Color management notes
 
 - Banyo expects **scene-linear internally** and linearizes from the selected input
   space. For a Rec.709 timeline, leave **Input Color Space = Rec.709**.
-- In a color-managed (DWG/ACES) timeline, convert to your working space and set
-  **Input Color Space = Linear**, or place Banyo before your output transform.
-- Output is display-encoded Rec.709 (Gamma 2.4).
+- In a **DaVinci Wide Gamut** timeline, set **Input = DaVinci Intermediate**.
+  In an **ACES** timeline, set **Input = ACEScct**. Log camera footage (LogC3 /
+  S-Log3) can also feed Banyo directly before any input transform.
+- The output is **tone-mapped, display-referred** (Rec.709-like): the film response
+  curve itself performs the linear→display mapping, so no separate output encode is
+  applied. Place Banyo where a film print would sit — at the *end* of the creative
+  chain, before (or instead of) your output transform. Feeding Banyo's output into
+  nodes that expect log or linear is not meaningful.
+- **Look Amount** cross-fades toward the *bypassed input pixel* — i.e. exactly what
+  you see when you disable the node. With a log input, values below 1.0 therefore
+  blend toward the flat log image, which is the intended bypass-blend behaviour.
 
 ## Limitations & honesty
 

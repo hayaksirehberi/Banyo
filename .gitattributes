@@ -1,0 +1,12 @@
+# Banyo — line-ending safety for cross-platform DCTL
+# .dctl must always be LF: Resolve's Metal/CUDA/OpenCL compilers accept LF
+# on every platform, and LF avoids any CRLF edge cases on macOS/Linux.
+*.dctl   text eol=lf
+*.md     text eol=lf
+*.svg    text eol=lf
+LICENSE  text eol=lf
+
+# Windows installer script must be CRLF for cmd.exe
+*.bat    text eol=crlf
+# macOS installer script must be LF for bash
+*.command text eol=lf
