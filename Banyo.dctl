@@ -36,7 +36,8 @@ DEFINE_UI_PARAMS(stock, Film Stock, DCTLUI_COMBO_BOX, 17, {PORTRA160, PORTRA400,
 DEFINE_UI_PARAMS(print_look, Print Look, DCTLUI_COMBO_BOX, 1, {PNONE, KODAK2383, KODAK2393, FUJI3513, BLEACHBYPASS, VINTAGE, TEALORANGE}, {None, Kodak 2383, Kodak 2393, Fuji 3513, Bleach Bypass, Vintage Fade, Teal and Orange})
 DEFINE_UI_PARAMS(input_cs, Input Color Space, DCTLUI_COMBO_BOX, 0, {REC709, REC709G24, LINEARIN, CINEON, DVINT, LOGC3, SLOG3, ACESCCT}, {Rec.709, Rec.709 Gamma 2.4, Linear, Cineon Log, DaVinci Intermediate, ARRI LogC3, Sony S-Log3, ACEScct})
 DEFINE_UI_PARAMS(input_gamut, Input Gamut, DCTLUI_COMBO_BOX, 0, {GAM_REC709, GAM_DWG, GAM_P3D65}, {Rec.709 - sRGB, DaVinci Wide Gamut, P3-D65})
-DEFINE_UI_PARAMS(output_space, Output Color Space, DCTLUI_COMBO_BOX, 0, {OUT_REC709, OUT_DVINT, OUT_P3D65, OUT_LINEAR}, {Rec.709 Display, DaVinci Intermediate - DWG, P3-D65 Gamma 2.6, Linear Rec.709})
+DEFINE_UI_PARAMS(output_gamut, Output Color Space, DCTLUI_COMBO_BOX, 0, {OUT_REC709, OUT_DWG, OUT_P3D65}, {Rec.709, DaVinci Wide Gamut, P3-D65})
+DEFINE_UI_PARAMS(output_gamma, Output Gamma, DCTLUI_COMBO_BOX, 0, {OT_G24, OT_G26, OT_LINEAR, OT_DVINT}, {Gamma 2.4, Gamma 2.6, Linear, DaVinci Intermediate Log})
 DEFINE_UI_PARAMS(out_wp, Output White Point, DCTLUI_COMBO_BOX, 0, {WP_D65, WP_D60, WP_DCI}, {D65, D60 - ACES, DCI White})
 
 // ----------------------------------------------------------------------------
@@ -228,32 +229,28 @@ __DEVICE__ inline float3 apply_print(float3 c, int look, float strength) {
     return make_float3(lerpf(base.x, p.x, strength), lerpf(base.y, p.y, strength), lerpf(base.z, p.z, strength));
 }
 
-// Cikis kodlamasi: display-referred Rec.709 (G2.4 esdegeri) look'u hedef uzaya
-// tasir. Varsayilan (Rec.709 + D65) bit-exact passthrough'dur.
-__DEVICE__ inline float3 encode_output(float3 c, int space, int wp) {
-    if (space == OUT_REC709 && wp == WP_D65) return c;
+// Cikis kodlamasi: display-referred Rec.709 (G2.4 esdegeri) look'u hedef
+// gamut + gamma + white point'e tasir. Varsayilan (Rec.709 + G2.4 + D65)
+// bit-exact passthrough'dur.
+__DEVICE__ inline float3 encode_output(float3 c, int gamut, int gam, int wp) {
+    if (gamut == OUT_REC709 && gam == OT_G24 && wp == WP_D65) return c;
     float3 l = make_float3(_powf(_fmaxf(0.0f, c.x), 2.4f),
                            _powf(_fmaxf(0.0f, c.y), 2.4f),
                            _powf(_fmaxf(0.0f, c.z), 2.4f));
     if (wp == WP_D60) l = mul3(M_CAT_D60, l);
     else if (wp == WP_DCI) l = mul3(M_CAT_DCI, l);
-    if (space == OUT_LINEAR) return l;
-    if (space == OUT_P3D65) {
-        l = mul3(M_709_TO_P3, l);
-        return make_float3(_powf(_fmaxf(0.0f, l.x), 1.0f / 2.6f),
-                           _powf(_fmaxf(0.0f, l.y), 1.0f / 2.6f),
-                           _powf(_fmaxf(0.0f, l.z), 1.0f / 2.6f));
-    }
-    if (space == OUT_DVINT) {
-        l = mul3(M_709_TO_DWG, l);
+    if (gamut == OUT_DWG) l = mul3(M_709_TO_DWG, l);
+    else if (gamut == OUT_P3D65) l = mul3(M_709_TO_P3, l);
+    if (gam == OT_LINEAR) return l;
+    if (gam == OT_DVINT) {
         return make_float3(lin_to_dvint(_fmaxf(0.0f, l.x)),
                            lin_to_dvint(_fmaxf(0.0f, l.y)),
                            lin_to_dvint(_fmaxf(0.0f, l.z)));
     }
-    // OUT_REC709 + adapte white point
-    return make_float3(_powf(_fmaxf(0.0f, l.x), 1.0f / 2.4f),
-                       _powf(_fmaxf(0.0f, l.y), 1.0f / 2.4f),
-                       _powf(_fmaxf(0.0f, l.z), 1.0f / 2.4f));
+    float ig = (gam == OT_G26) ? (1.0f / 2.6f) : (1.0f / 2.4f);
+    return make_float3(_powf(_fmaxf(0.0f, l.x), ig),
+                       _powf(_fmaxf(0.0f, l.y), ig),
+                       _powf(_fmaxf(0.0f, l.z), ig));
 }
 
 // ----------------------------------------------------------------------------
@@ -338,7 +335,7 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
         v = lerpf(v, 1.0f, hb);
         v = lgg(v, lift, gamma, gain);
         v = clampf01(soft_shoulder(v, knee));
-        float3 outv = encode_output(make_float3(v, v, v), output_space, out_wp);
+        float3 outv = encode_output(make_float3(v, v, v), output_gamut, output_gamma, out_wp);
         return make_float3(lerpf(orig.x, outv.x, mix_amount), lerpf(orig.y, outv.y, mix_amount), lerpf(orig.z, outv.z, mix_amount));
     }
 
@@ -392,6 +389,6 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
     c = make_float3(soft_shoulder(c.x, knee), soft_shoulder(c.y, knee), soft_shoulder(c.z, knee));
     c = make_float3(clampf01(c.x), clampf01(c.y), clampf01(c.z));
 
-    c = encode_output(c, output_space, out_wp);
+    c = encode_output(c, output_gamut, output_gamma, out_wp);
     return make_float3(lerpf(orig.x, c.x, mix_amount), lerpf(orig.y, c.y, mix_amount), lerpf(orig.z, c.z, mix_amount));
 }

@@ -10,9 +10,11 @@ Driven by working-colorist feedback (thanks Koray Civan).
 - **Neutral bypass default:** Film Stock now includes **None — Bypass** and it is
   the default. Adding the DCTL no longer changes the image; the look starts when
   a stock is picked. Saved grades are unaffected (existing combo indices kept).
-- **Output Color Space** — Rec.709 Display (default, bit-exact), DaVinci
-  Intermediate (DWG), P3-D65 gamma 2.6, or Linear Rec.709. Lets Banyo live in a
+- **Output Color Space + Output Gamma** — gamut (Rec.709 / DaVinci Wide Gamut /
+  P3-D65) and transfer (G2.4 / G2.6 / Linear / DaVinci Intermediate Log) are
+  selected independently, Film Look Creator style. Lets Banyo live in a
   wide-gamut pipeline **before** the output transform instead of after it.
+  Default Rec.709 + G2.4 is bit-exact passthrough.
 - **Output White Point** — D65 (default), D60 (ACES) or DCI white, Bradford
   chromatic adaptation.
 - **Input Gamut** — Rec.709, DaVinci Wide Gamut or P3-D65 primaries conversion

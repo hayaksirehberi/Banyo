@@ -78,23 +78,24 @@ def lin_to_dvint(L: float) -> float:
     return L * M
 
 
-def encode_output(c: np.ndarray, space: str, wp: str) -> np.ndarray:
-    if space == "REC709" and wp == "D65":
+def encode_output(c: np.ndarray, gamut: str, gam: str, wp: str) -> np.ndarray:
+    if gamut == "REC709" and gam == "G24" and wp == "D65":
         return c.copy()
     l = np.maximum(0.0, c) ** 2.4
     if wp == "D60":
         l = M_CAT_D60 @ l
     elif wp == "DCI":
         l = M_CAT_DCI @ l
-    if space == "LINEAR":
-        return l
-    if space == "P3D65":
-        l = M_709_TO_P3 @ l
-        return np.maximum(0.0, l) ** (1.0 / 2.6)
-    if space == "DVINT":
+    if gamut == "DWG":
         l = M_709_TO_DWG @ l
+    elif gamut == "P3D65":
+        l = M_709_TO_P3 @ l
+    if gam == "LINEAR":
+        return l
+    if gam == "DVINT":
         return np.array([lin_to_dvint(max(0.0, v)) for v in l])
-    return np.maximum(0.0, l) ** (1.0 / 2.4)
+    ig = (1.0 / 2.6) if gam == "G26" else (1.0 / 2.4)
+    return np.maximum(0.0, l) ** ig
 
 
 def clampf01(x: float) -> float:
@@ -308,7 +309,8 @@ def transform(
     print_shadow_preserve: float = 0.0,
     print_shadow_falloff: float = 0.10,
     input_gamut: str = "REC709",
-    output_space: str = "REC709",
+    output_gamut: str = "REC709",
+    output_gamma: str = "G24",
     out_wp: str = "D65",
 ) -> np.ndarray:
     orig = rgb.copy()
@@ -359,7 +361,7 @@ def transform(
         v = lerpf(v, 1.0, hb)
         v = lgg(v, lift, gamma, gain)
         v = clampf01(soft_shoulder(v, knee))
-        outv = encode_output(np.array([v, v, v]), output_space, out_wp)
+        outv = encode_output(np.array([v, v, v]), output_gamut, output_gamma, out_wp)
         return np.array([lerpf(orig[i], outv[i], mix_amount) for i in range(3)])
 
     c = np.array([naka(lin[0], kR, nR), naka(lin[1], kG, nG), naka(lin[2], kB, nB)])
@@ -391,7 +393,7 @@ def transform(
     c = np.array([lgg(c[i], lift, gamma, gain) for i in range(3)])
     c = np.array([soft_shoulder(c[i], knee) for i in range(3)])
     c = np.clip(c, 0.0, 1.0)
-    c = encode_output(c, output_space, out_wp)
+    c = encode_output(c, output_gamut, output_gamma, out_wp)
     return np.array([lerpf(orig[i], c[i], mix_amount) for i in range(3)])
 
 

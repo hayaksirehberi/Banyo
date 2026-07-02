@@ -270,7 +270,8 @@ selectors (Resolve always renders combo boxes last).
 | Print Look | Kodak 2383 | 7 looks | Print-film character |
 | Input Color Space | Rec.709 | Rec.709 / G2.4 / Linear / Cineon / DaVinci Intermediate / ARRI LogC3 / Sony S-Log3 / ACEScct | Transfer-curve decode |
 | Input Gamut | Rec.709 | Rec.709 / DaVinci Wide Gamut / P3-D65 | Primaries conversion into the Rec.709 working space |
-| Output Color Space | Rec.709 Display | Rec.709 / DaVinci Intermediate (DWG) / P3-D65 G2.6 / Linear Rec.709 | Encode the look for a wider pipeline — lets Banyo sit **before** the ODT |
+| Output Color Space | Rec.709 | Rec.709 / DaVinci Wide Gamut / P3-D65 | Output primaries — lets Banyo sit **before** the ODT |
+| Output Gamma | Gamma 2.4 | G2.4 / G2.6 / Linear / DaVinci Intermediate Log | Output transfer, independent of gamut |
 | Output White Point | D65 | D65 / D60 (ACES) / DCI | Bradford-adapted creative/delivery white |
 
 ## Installation
