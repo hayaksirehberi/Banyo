@@ -2,7 +2,7 @@
 
 All notable changes to Banyo are documented here.
 
-## [1.2.0] — Unreleased
+## [1.2.0] — 2026-07-02
 
 ### Added
 - **Golden test grid** (`tools/compare.py`): 50×17×7×2 reference evaluations on
