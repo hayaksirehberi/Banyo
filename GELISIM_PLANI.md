@@ -330,3 +330,10 @@ Dosya yazıldıktan sonra Fable şunları doğrular:
 | Faz 6 — stok tablosu | ✅ `__CONSTANT__` arrays; golden yeşil |
 
 *v1.2.0 Unreleased — CHANGELOG güncellendi.*
+
+### Push öncesi kontrol (Resolve — kullanıcı)
+
+- [ ] `Banyo.dctl` Resolve'da derleniyor (`__CONSTANT__` tabloları)
+- [ ] `tools/dctl_array_test.dctl` isteğe bağlı derleme testi
+- [ ] Görüntü smoke test (en az bir renkli + bir B&W stok)
+- [ ] Sonra: `git push` + `v1.2.0` tag

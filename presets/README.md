@@ -1,9 +1,14 @@
 # Banyo — Starter Looks
 
-Parameter manifests for four common starting points. Apply manually on a Banyo
-DCTL node, then **Gallery → PowerGrade → Export** to save your own `.drx`.
+JSON **parameter manifests** — not `.drx` PowerGrades. Resolve Gallery cannot
+import these files; use them as a dial-in cheat sheet on a Banyo DCTL node.
 
-Import in Resolve: Color page → Gallery → right-click → Import.
+**Workflow:**
+
+1. Add Banyo DCTL to a node.
+2. Open the matching `.json` and set each listed control in the Inspector.
+3. Optional: **Gallery → PowerGrade → Export** to save your own `.drx` for
+   one-click reuse later (Color page → Gallery → Import).
 
 | File | Stock | Print | Character |
 |---|---|---|---|
