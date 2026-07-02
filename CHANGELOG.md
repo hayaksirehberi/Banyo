@@ -2,7 +2,7 @@
 
 All notable changes to Banyo are documented here.
 
-## [1.3.0] — Unreleased
+## [1.3.0] — 2026-07-03
 
 Driven by working-colorist feedback (thanks Koray Civan).
 
