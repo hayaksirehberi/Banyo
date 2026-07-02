@@ -268,7 +268,7 @@ selectors (Resolve always renders combo boxes last).
 | Filmic Log Mapping | On | toggle | Log working space (tuned default); off = raw linear, much harder contrast |
 | Film Stock | **None — Bypass** | 17 stocks + bypass | Fresh nodes pass the image through untouched; pick a stock to start the look |
 | Print Look | Kodak 2383 | 7 looks | Print-film character |
-| Input Color Space | Rec.709 | Rec.709 / G2.4 / Linear / Cineon / DaVinci Intermediate / ARRI LogC3 / Sony S-Log3 / ACEScct | Transfer-curve decode |
+| Input Color Space | Rec.709 | Rec.709 / G2.4 / Linear / Cineon / DaVinci Intermediate / ARRI LogC3 / Sony S-Log3 / ACEScct / sRGB | Transfer-curve decode |
 | Input Gamut | Rec.709 | Rec.709 / DaVinci Wide Gamut / P3-D65 | Primaries conversion into the Rec.709 working space |
 | Output Color Space | Rec.709 | Rec.709 / DaVinci Wide Gamut / P3-D65 | Output primaries — lets Banyo sit **before** the ODT |
 | Output Gamma | Gamma 2.4 | G2.4 / G2.6 / Linear / DaVinci Intermediate Log | Output transfer, independent of gamut |
@@ -325,7 +325,28 @@ more exposure or contrast trimming than a Rec.709 source.
 | DaVinci Wide Gamut | DaVinci Intermediate | ON | DWG pipeline |
 | ACES | ACEScct | ON | Wider DR — trim exposure/contrast as needed |
 | ARRI / Sony log | LogC3 / S-Log3 | ON | Same working space; trim as needed |
+| JPEG / stills / web | sRGB | ON | sRGB piecewise EOTF ≠ Rec.709 — picking the wrong one shifts shadows and contrast |
 | Hard / creative | Rec.709 or Linear | OFF | Raw linear → naka; much more contrast |
+
+### Wide-gamut output: the CST that follows Banyo
+
+When **Output Color Space = DaVinci Wide Gamut** (+ **Output Gamma = DaVinci
+Intermediate Log**), Banyo emits log-encoded intermediate data, not a viewable
+image — it will look dark and flat until something downstream interprets it.
+That “something” is either your color-managed timeline/ODT, or a manual CST
+node set up **exactly** like this:
+
+| CST setting | Value |
+|---|---|
+| Input Color Space | DaVinci Wide Gamut |
+| Input Gamma | DaVinci Intermediate |
+| Output Color Space | Rec.709 |
+| Output Gamma | **Gamma 2.4** (not “Rec.709” — that is the scene OETF and adds ~γ1.2 contrast on a 2.4 display) |
+| Tone Mapping Method | **None** — Banyo’s output is already display-referred; DaVinci tone mapping would add a second S-curve |
+| Apply Forward / Inverse OOTF | **Off** |
+
+With those settings the round trip is mathematically exact: the image matches
+Banyo’s default Rec.709 + Gamma 2.4 output pixel for pixel.
 
 ## Color management notes
 

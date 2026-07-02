@@ -117,6 +117,13 @@ def rec709_to_lin(x: float) -> float:
     return ((x + 0.099) / 1.099) ** (1.0 / 0.45)
 
 
+def srgb_to_lin(x: float) -> float:
+    x = max(0.0, x)
+    if x <= 0.04045:
+        return x / 12.92
+    return ((x + 0.055) / 1.055) ** 2.4
+
+
 def smoothstep_f(a: float, b: float, x: float) -> float:
     t = clampf01((x - a) / max(1e-6, b - a))
     return t * t * (3.0 - 2.0 * t)
@@ -312,9 +319,13 @@ def transform(
     output_gamut: str = "REC709",
     output_gamma: str = "G24",
     out_wp: str = "D65",
+    input_cs: str = "REC709",
 ) -> np.ndarray:
     orig = rgb.copy()
-    sl = np.array([rec709_to_lin(rgb[0]), rec709_to_lin(rgb[1]), rec709_to_lin(rgb[2])])
+    if input_cs == "SRGB":
+        sl = np.array([srgb_to_lin(rgb[0]), srgb_to_lin(rgb[1]), srgb_to_lin(rgb[2])])
+    else:
+        sl = np.array([rec709_to_lin(rgb[0]), rec709_to_lin(rgb[1]), rec709_to_lin(rgb[2])])
 
     if input_gamut == "DWG":
         sl = M_DWG_TO_709 @ sl

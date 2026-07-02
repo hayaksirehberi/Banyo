@@ -34,7 +34,7 @@ DEFINE_UI_PARAMS(mix_amount, Look Amount, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 1.0, 0.
 DEFINE_UI_PARAMS(filmic_map, Filmic Log Mapping, DCTLUI_CHECK_BOX, 1)
 DEFINE_UI_PARAMS(stock, Film Stock, DCTLUI_COMBO_BOX, 17, {PORTRA160, PORTRA400, PORTRA800, GOLD200, EKTAR100, SUPERIA400, PRO400H, CINESTILL800T, VISION3_250D, VISION3_500T, VELVIA50, PROVIA100F, EKTACHROME100, KODACHROME64, TRIX400, HP5, TMAX400, SNONE}, {Kodak Portra 160, Kodak Portra 400, Kodak Portra 800, Kodak Gold 200, Kodak Ektar 100, Fuji Superia 400, Fuji Pro 400H, Cinestill 800T, Kodak Vision3 250D, Kodak Vision3 500T, Fuji Velvia 50, Fuji Provia 100F, Kodak Ektachrome E100, Kodak Kodachrome 64, Kodak Tri-X 400, Ilford HP5, Kodak T-Max 400, None - Bypass})
 DEFINE_UI_PARAMS(print_look, Print Look, DCTLUI_COMBO_BOX, 1, {PNONE, KODAK2383, KODAK2393, FUJI3513, BLEACHBYPASS, VINTAGE, TEALORANGE}, {None, Kodak 2383, Kodak 2393, Fuji 3513, Bleach Bypass, Vintage Fade, Teal and Orange})
-DEFINE_UI_PARAMS(input_cs, Input Color Space, DCTLUI_COMBO_BOX, 0, {REC709, REC709G24, LINEARIN, CINEON, DVINT, LOGC3, SLOG3, ACESCCT}, {Rec.709, Rec.709 Gamma 2.4, Linear, Cineon Log, DaVinci Intermediate, ARRI LogC3, Sony S-Log3, ACEScct})
+DEFINE_UI_PARAMS(input_cs, Input Color Space, DCTLUI_COMBO_BOX, 0, {REC709, REC709G24, LINEARIN, CINEON, DVINT, LOGC3, SLOG3, ACESCCT, SRGBIN}, {Rec.709, Rec.709 Gamma 2.4, Linear, Cineon Log, DaVinci Intermediate, ARRI LogC3, Sony S-Log3, ACEScct, sRGB})
 DEFINE_UI_PARAMS(input_gamut, Input Gamut, DCTLUI_COMBO_BOX, 0, {GAM_REC709, GAM_DWG, GAM_P3D65}, {Rec.709 - sRGB, DaVinci Wide Gamut, P3-D65})
 DEFINE_UI_PARAMS(output_gamut, Output Color Space, DCTLUI_COMBO_BOX, 0, {OUT_REC709, OUT_DWG, OUT_P3D65}, {Rec.709, DaVinci Wide Gamut, P3-D65})
 DEFINE_UI_PARAMS(output_gamma, Output Gamma, DCTLUI_COMBO_BOX, 0, {OT_G24, OT_G26, OT_LINEAR, OT_DVINT}, {Gamma 2.4, Gamma 2.6, Linear, DaVinci Intermediate Log})
@@ -50,6 +50,13 @@ __DEVICE__ inline float rec709_to_lin(float x) {
     x = _fmaxf(0.0f, x);
     if (x < 0.081f) return x / 4.5f;
     return _powf((x + 0.099f) / 1.099f, 1.0f / 0.45f);
+}
+
+// sRGB EOTF (piecewise) -> linear: JPEG / fotograf / web kaynaklar icin
+__DEVICE__ inline float srgb_to_lin(float x) {
+    x = _fmaxf(0.0f, x);
+    if (x <= 0.04045f) return x / 12.92f;
+    return _powf((x + 0.055f) / 1.055f, 2.4f);
 }
 
 __DEVICE__ inline float smoothstep_f(float a, float b, float x) {
@@ -274,6 +281,8 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
         sl = make_float3(slog3_to_lin(sl.x), slog3_to_lin(sl.y), slog3_to_lin(sl.z));
     } else if (input_cs == ACESCCT) {
         sl = make_float3(acescct_to_lin(sl.x), acescct_to_lin(sl.y), acescct_to_lin(sl.z));
+    } else if (input_cs == SRGBIN) {
+        sl = make_float3(srgb_to_lin(sl.x), srgb_to_lin(sl.y), srgb_to_lin(sl.z));
     }
     // Input gamut: linearize sonrasi primaries'i Rec.709 calisma uzayina tasi
     if (input_gamut == GAM_DWG) sl = mul3(M_DWG_TO_709, sl);

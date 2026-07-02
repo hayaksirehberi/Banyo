@@ -25,6 +25,11 @@ Driven by working-colorist feedback (thanks Koray Civan).
   palette style) that the print stage leaves untouched, so blacks set in
   correction stay black after the look. Neutral at 0 (default).
 
+- **sRGB input** — piecewise sRGB EOTF decode for JPEG / stills / web sources
+  (sRGB ≠ Rec.709 in the shadows; picking the right one matters).
+- README: CST recipe for the wide-gamut output workflow (Tone Mapping None,
+  OOTF off, Gamma 2.4 vs “Rec.709” pitfall).
+
 ### Notes
 - All new controls default to a **bit-exact passthrough** of v1.2.0 behavior —
   the golden grid passes unchanged with defaults.
