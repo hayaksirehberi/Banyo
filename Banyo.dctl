@@ -8,7 +8,7 @@
 //  ARRI LogC3 / Sony S-Log3 / ACEScct (Rec.709 projede Input = Rec.709).
 //
 //  (c) Banyo  -  ucretsiz / free
-//  Version: 1.2.0
+//  Version: 1.3.0
 // ============================================================================
 
 // UI notu: Resolve paneli tipe gore gruplar (once slider'lar tanim sirasiyla,
@@ -21,17 +21,23 @@ DEFINE_UI_PARAMS(contrast, Contrast, DCTLUI_SLIDER_FLOAT, 0.8, 0.3, 2.0, 0.01)
 DEFINE_UI_PARAMS(contrast_pivot_pt, Contrast Pivot, DCTLUI_SLIDER_FLOAT, 0.5, 0.2, 0.8, 0.01)
 DEFINE_UI_PARAMS(shadow_detail, Shadow Detail, DCTLUI_SLIDER_FLOAT, 0.4, 0.0, 1.0, 0.01)
 DEFINE_UI_PARAMS(saturation, Saturation, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 2.0, 0.01)
+DEFINE_UI_PARAMS(density, Density, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 1.0, 0.01)
 DEFINE_UI_PARAMS(highlight_bleach, Highlight Bleach, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 2.0, 0.01)
 DEFINE_UI_PARAMS(chroma_protect, Chroma Rolloff, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 1.0, 0.01)
 DEFINE_UI_PARAMS(print_strength, Print Strength, DCTLUI_SLIDER_FLOAT, 0.8, 0.0, 1.0, 0.01)
+DEFINE_UI_PARAMS(print_shadow_preserve, Print Shadow Preserve, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 0.35, 0.001)
+DEFINE_UI_PARAMS(print_shadow_falloff, Print Shadow Falloff, DCTLUI_SLIDER_FLOAT, 0.10, 0.01, 0.50, 0.01)
 DEFINE_UI_PARAMS(lift, Lift, DCTLUI_SLIDER_FLOAT, 0.0, -0.5, 0.5, 0.001)
 DEFINE_UI_PARAMS(gamma, Gamma, DCTLUI_SLIDER_FLOAT, 1.0, 0.2, 3.0, 0.01)
 DEFINE_UI_PARAMS(gain, Gain, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 2.0, 0.01)
 DEFINE_UI_PARAMS(mix_amount, Look Amount, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 1.0, 0.01)
 DEFINE_UI_PARAMS(filmic_map, Filmic Log Mapping, DCTLUI_CHECK_BOX, 1)
-DEFINE_UI_PARAMS(stock, Film Stock, DCTLUI_COMBO_BOX, 1, {PORTRA160, PORTRA400, PORTRA800, GOLD200, EKTAR100, SUPERIA400, PRO400H, CINESTILL800T, VISION3_250D, VISION3_500T, VELVIA50, PROVIA100F, EKTACHROME100, KODACHROME64, TRIX400, HP5, TMAX400}, {Kodak Portra 160, Kodak Portra 400, Kodak Portra 800, Kodak Gold 200, Kodak Ektar 100, Fuji Superia 400, Fuji Pro 400H, Cinestill 800T, Kodak Vision3 250D, Kodak Vision3 500T, Fuji Velvia 50, Fuji Provia 100F, Kodak Ektachrome E100, Kodak Kodachrome 64, Kodak Tri-X 400, Ilford HP5, Kodak T-Max 400})
+DEFINE_UI_PARAMS(stock, Film Stock, DCTLUI_COMBO_BOX, 17, {PORTRA160, PORTRA400, PORTRA800, GOLD200, EKTAR100, SUPERIA400, PRO400H, CINESTILL800T, VISION3_250D, VISION3_500T, VELVIA50, PROVIA100F, EKTACHROME100, KODACHROME64, TRIX400, HP5, TMAX400, SNONE}, {Kodak Portra 160, Kodak Portra 400, Kodak Portra 800, Kodak Gold 200, Kodak Ektar 100, Fuji Superia 400, Fuji Pro 400H, Cinestill 800T, Kodak Vision3 250D, Kodak Vision3 500T, Fuji Velvia 50, Fuji Provia 100F, Kodak Ektachrome E100, Kodak Kodachrome 64, Kodak Tri-X 400, Ilford HP5, Kodak T-Max 400, None - Bypass})
 DEFINE_UI_PARAMS(print_look, Print Look, DCTLUI_COMBO_BOX, 1, {PNONE, KODAK2383, KODAK2393, FUJI3513, BLEACHBYPASS, VINTAGE, TEALORANGE}, {None, Kodak 2383, Kodak 2393, Fuji 3513, Bleach Bypass, Vintage Fade, Teal and Orange})
 DEFINE_UI_PARAMS(input_cs, Input Color Space, DCTLUI_COMBO_BOX, 0, {REC709, REC709G24, LINEARIN, CINEON, DVINT, LOGC3, SLOG3, ACESCCT}, {Rec.709, Rec.709 Gamma 2.4, Linear, Cineon Log, DaVinci Intermediate, ARRI LogC3, Sony S-Log3, ACEScct})
+DEFINE_UI_PARAMS(input_gamut, Input Gamut, DCTLUI_COMBO_BOX, 0, {GAM_REC709, GAM_DWG, GAM_P3D65}, {Rec.709 - sRGB, DaVinci Wide Gamut, P3-D65})
+DEFINE_UI_PARAMS(output_space, Output Color Space, DCTLUI_COMBO_BOX, 0, {OUT_REC709, OUT_DVINT, OUT_P3D65, OUT_LINEAR}, {Rec.709 Display, DaVinci Intermediate - DWG, P3-D65 Gamma 2.6, Linear Rec.709})
+DEFINE_UI_PARAMS(out_wp, Output White Point, DCTLUI_COMBO_BOX, 0, {WP_D65, WP_D60, WP_DCI}, {D65, D60 - ACES, DCI White})
 
 // ----------------------------------------------------------------------------
 __DEVICE__ inline float clampf01(float x) { return _fmaxf(0.0f, _fminf(1.0f, x)); }
@@ -82,6 +88,13 @@ __DEVICE__ inline float dvint_to_lin(float V) {
     if (V > LOG_CUT) return _powf(2.0f, V / C - B) - A;
     return V / M;
 }
+// linear -> DaVinci Intermediate (dvint_to_lin'in tersi)
+__DEVICE__ inline float lin_to_dvint(float L) {
+    const float A = 0.0075f, B = 7.0f, C = 0.07329248f, M = 10.44426855f;
+    const float LIN_CUT = 0.00262409f;  // LOG_CUT / M
+    if (L > LIN_CUT) return (_log2f(L + A) + B) * C;
+    return L * M;
+}
 // ARRI LogC3 (EI 800) -> linear
 __DEVICE__ inline float logc3_to_lin(float t) {
     const float cut = 0.010591f, a = 5.555556f, b = 0.052272f;
@@ -128,6 +141,34 @@ __DEVICE__ inline float3 chroma_rolloff(float3 c, float amount) {
     float reduce = amount * smoothstep_f(0.08f, 0.55f, m);
     float scale = 1.0f - reduce * 0.85f;
     return make_float3(L + dev.x * scale, L + dev.y * scale, L + dev.z * scale);
+}
+
+// ----------------------------------------------------------------------------
+// CST matrisleri (satir-major 3x3). Gamut donusumleri D65-native; white point
+// adaptasyonu Bradford CAT ile Rec.709 RGB uzayinda ifade edildi.
+__CONSTANT__ float M_DWG_TO_709[9] = { 1.89861490f, -0.79217618f, -0.10643872f,
+                                       -0.16894879f,  1.48897575f, -0.32002697f,
+                                       -0.12153916f, -0.31567585f,  1.43721501f };
+__CONSTANT__ float M_P3_TO_709[9]  = { 1.22494018f, -0.22494018f,  0.00000000f,
+                                       -0.04205695f,  1.04205695f,  0.00000000f,
+                                       -0.01963755f, -0.07863605f,  1.09827360f };
+__CONSTANT__ float M_709_TO_DWG[9] = { 0.56276746f,  0.32351659f,  0.11371596f,
+                                        0.07775464f,  0.74957735f,  0.17266802f,
+                                        0.06466920f,  0.19199869f,  0.74333211f };
+__CONSTANT__ float M_709_TO_P3[9]  = { 0.82246197f,  0.17753803f,  0.00000000f,
+                                        0.03319420f,  0.96680580f,  0.00000000f,
+                                        0.01708263f,  0.07239744f,  0.91051993f };
+__CONSTANT__ float M_CAT_D60[9]    = { 1.01737572f,  0.02550613f,  0.00422117f,
+                                       -0.00121541f,  0.99427774f,  0.00148081f,
+                                       -0.00192088f, -0.00681176f,  0.92405095f };
+__CONSTANT__ float M_CAT_DCI[9]    = { 0.96532374f, -0.08120674f,  0.00194699f,
+                                        0.00412502f,  1.04056116f,  0.00386948f,
+                                       -0.00242921f, -0.01340066f,  0.87040933f };
+
+__DEVICE__ inline float3 mul3(__CONSTANT__ float* M, float3 v) {
+    return make_float3(M[0] * v.x + M[1] * v.y + M[2] * v.z,
+                       M[3] * v.x + M[4] * v.y + M[5] * v.z,
+                       M[6] * v.x + M[7] * v.y + M[8] * v.z);
 }
 
 // Stok tablolari — combo index sirasiyla (PORTRA160=0 ... TMAX400=16)
@@ -187,8 +228,39 @@ __DEVICE__ inline float3 apply_print(float3 c, int look, float strength) {
     return make_float3(lerpf(base.x, p.x, strength), lerpf(base.y, p.y, strength), lerpf(base.z, p.z, strength));
 }
 
+// Cikis kodlamasi: display-referred Rec.709 (G2.4 esdegeri) look'u hedef uzaya
+// tasir. Varsayilan (Rec.709 + D65) bit-exact passthrough'dur.
+__DEVICE__ inline float3 encode_output(float3 c, int space, int wp) {
+    if (space == OUT_REC709 && wp == WP_D65) return c;
+    float3 l = make_float3(_powf(_fmaxf(0.0f, c.x), 2.4f),
+                           _powf(_fmaxf(0.0f, c.y), 2.4f),
+                           _powf(_fmaxf(0.0f, c.z), 2.4f));
+    if (wp == WP_D60) l = mul3(M_CAT_D60, l);
+    else if (wp == WP_DCI) l = mul3(M_CAT_DCI, l);
+    if (space == OUT_LINEAR) return l;
+    if (space == OUT_P3D65) {
+        l = mul3(M_709_TO_P3, l);
+        return make_float3(_powf(_fmaxf(0.0f, l.x), 1.0f / 2.6f),
+                           _powf(_fmaxf(0.0f, l.y), 1.0f / 2.6f),
+                           _powf(_fmaxf(0.0f, l.z), 1.0f / 2.6f));
+    }
+    if (space == OUT_DVINT) {
+        l = mul3(M_709_TO_DWG, l);
+        return make_float3(lin_to_dvint(_fmaxf(0.0f, l.x)),
+                           lin_to_dvint(_fmaxf(0.0f, l.y)),
+                           lin_to_dvint(_fmaxf(0.0f, l.z)));
+    }
+    // OUT_REC709 + adapte white point
+    return make_float3(_powf(_fmaxf(0.0f, l.x), 1.0f / 2.4f),
+                       _powf(_fmaxf(0.0f, l.y), 1.0f / 2.4f),
+                       _powf(_fmaxf(0.0f, l.z), 1.0f / 2.4f));
+}
+
 // ----------------------------------------------------------------------------
 __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p_R, float p_G, float p_B) {
+
+    // Bypass: node nötr baslar, stok secilince manipulasyon baslar
+    if (stock == SNONE) return make_float3(p_R, p_G, p_B);
 
     float3 sl = make_float3(p_R, p_G, p_B);
     if (input_cs == REC709) {
@@ -206,6 +278,9 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
     } else if (input_cs == ACESCCT) {
         sl = make_float3(acescct_to_lin(sl.x), acescct_to_lin(sl.y), acescct_to_lin(sl.z));
     }
+    // Input gamut: linearize sonrasi primaries'i Rec.709 calisma uzayina tasi
+    if (input_gamut == GAM_DWG) sl = mul3(M_DWG_TO_709, sl);
+    else if (input_gamut == GAM_P3D65) sl = mul3(M_P3_TO_709, sl);
     float ev = _powf(2.0f, exposure);
     sl = make_float3(_fmaxf(0.0f, sl.x * ev), _fmaxf(0.0f, sl.y * ev), _fmaxf(0.0f, sl.z * ev));
 
@@ -250,14 +325,21 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
         v = blackTint.x + (1.0f - blackTint.x) * v;
         v = contrast_pivot_p(v, contrast, contrast_pivot_pt);
         if (print_look != PNONE && print_strength > 0.0f) {
+            float vpre = v;
             float3 bw = apply_print(make_float3(v, v, v), print_look, print_strength);
             v = bw.x;
+            // print'ten muaf golge bolgesi (pozisyon + falloff)
+            if (print_shadow_preserve > 0.0f) {
+                float keep = 1.0f - smoothstep_f(print_shadow_preserve, print_shadow_preserve + print_shadow_falloff, vpre);
+                v = lerpf(v, vpre, keep);
+            }
         }
         float hb = clampf01(smoothstep_f(0.38f, 0.95f, v) * bleach * highlight_bleach);
         v = lerpf(v, 1.0f, hb);
         v = lgg(v, lift, gamma, gain);
         v = clampf01(soft_shoulder(v, knee));
-        return make_float3(lerpf(orig.x, v, mix_amount), lerpf(orig.y, v, mix_amount), lerpf(orig.z, v, mix_amount));
+        float3 outv = encode_output(make_float3(v, v, v), output_space, out_wp);
+        return make_float3(lerpf(orig.x, outv.x, mix_amount), lerpf(orig.y, outv.y, mix_amount), lerpf(orig.z, outv.z, mix_amount));
     }
 
     // --- renkli yol ---
@@ -279,12 +361,28 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
     float luma = luma709(c);
     c = make_float3(luma + (c.x - luma) * satTotal, luma + (c.y - luma) * satTotal, luma + (c.z - luma) * satTotal);
 
+    // --- DENSITY: doygun bolgelerin lumasini dusur (film boya yogunlugu) ---
+    // Filmde doygunluk arttikca boya kalinlasir ve o bolge koyulasir; dijital
+    // saturation lumayi sabit tutar. Bu adim o farki geri getirir.
+    if (density > 0.0f) {
+        float cmax = _fmaxf(c.x, _fmaxf(c.y, c.z));
+        float cmin = _fminf(c.x, _fminf(c.y, c.z));
+        float d = density * 0.35f * smoothstep_f(0.05f, 0.60f, _fmaxf(0.0f, cmax - cmin));
+        c = make_float3(c.x * (1.0f - d), c.y * (1.0f - d), c.z * (1.0f - d));
+    }
+
     float luma2 = luma709(c);
     float hb = clampf01(smoothstep_f(0.38f, 0.95f, luma2) * bleach * highlight_bleach);
     float3 pw = make_float3(1.000f, 0.985f, 0.940f);
     c = make_float3(lerpf(c.x, pw.x, hb), lerpf(c.y, pw.y, hb), lerpf(c.z, pw.z, hb));
 
+    float3 cpre = c;
     c = apply_print(c, print_look, print_strength);
+    // print'ten muaf golge bolgesi: grade'de oturtulan siyahlari print kaldirmasin
+    if (print_shadow_preserve > 0.0f) {
+        float keep = 1.0f - smoothstep_f(print_shadow_preserve, print_shadow_preserve + print_shadow_falloff, luma709(cpre));
+        c = make_float3(lerpf(c.x, cpre.x, keep), lerpf(c.y, cpre.y, keep), lerpf(c.z, cpre.z, keep));
+    }
 
     c = chroma_rolloff(c, chroma_protect);
 
@@ -294,5 +392,6 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
     c = make_float3(soft_shoulder(c.x, knee), soft_shoulder(c.y, knee), soft_shoulder(c.z, knee));
     c = make_float3(clampf01(c.x), clampf01(c.y), clampf01(c.z));
 
+    c = encode_output(c, output_space, out_wp);
     return make_float3(lerpf(orig.x, c.x, mix_amount), lerpf(orig.y, c.y, mix_amount), lerpf(orig.z, c.z, mix_amount));
 }

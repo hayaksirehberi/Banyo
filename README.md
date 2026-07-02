@@ -255,17 +255,23 @@ selectors (Resolve always renders combo boxes last).
 | Contrast Pivot | 0.5 | 0.2…0.8 | Hinge point of contrast |
 | Shadow Detail | 0.4 | 0–1 | Pre-curve flare + pre-fog toe expansion |
 | Saturation | 1.0 | 0–2 | Stock base × user |
+| Density | 0.0 | 0–1 | Film dye density: darkens saturated regions (luma drop with chroma) |
 | Highlight Bleach | 1.0 | 0–2 | Desaturate + lift highlights |
 | Chroma Rolloff | 0.0 | 0–1 | Gamut compression of saturated pixels |
 | Print Strength | 0.8 | 0–1 | Blend of the print stage |
+| Print Shadow Preserve | 0.0 | 0–0.35 | Luma position below which the print stage is bypassed — keeps graded blacks black |
+| Print Shadow Falloff | 0.10 | 0.01–0.5 | Softness of the preserve mask edge |
 | Lift | 0 | −0.5…0.5 | Master shadows (final trim) |
 | Gamma | 1.0 | 0.2…3 | Master mids (final trim) |
 | Gain | 1.0 | 0–2 | Master highlights / second exposure |
 | Look Amount | 1.0 | 0–1 | Blend with the original |
 | Filmic Log Mapping | On | toggle | Log working space (tuned default); off = raw linear, much harder contrast |
-| Film Stock | Portra 400 | 17 stocks | Negative characteristic |
+| Film Stock | **None — Bypass** | 17 stocks + bypass | Fresh nodes pass the image through untouched; pick a stock to start the look |
 | Print Look | Kodak 2383 | 7 looks | Print-film character |
-| Input Color Space | Rec.709 | Rec.709 / G2.4 / Linear / Cineon / DaVinci Intermediate / ARRI LogC3 / Sony S-Log3 / ACEScct | Rec.709 = true EOTF (shadow-safe) |
+| Input Color Space | Rec.709 | Rec.709 / G2.4 / Linear / Cineon / DaVinci Intermediate / ARRI LogC3 / Sony S-Log3 / ACEScct | Transfer-curve decode |
+| Input Gamut | Rec.709 | Rec.709 / DaVinci Wide Gamut / P3-D65 | Primaries conversion into the Rec.709 working space |
+| Output Color Space | Rec.709 Display | Rec.709 / DaVinci Intermediate (DWG) / P3-D65 G2.6 / Linear Rec.709 | Encode the look for a wider pipeline — lets Banyo sit **before** the ODT |
+| Output White Point | D65 | D65 / D60 (ACES) / DCI | Bradford-adapted creative/delivery white |
 
 ## Installation
 

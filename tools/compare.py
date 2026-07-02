@@ -49,6 +49,53 @@ TEALORANGE = 6
 # Set False after P2 (B&W uses apply_print)
 LEGACY_BW_PRINT = False
 
+# --- CST matrisleri (Banyo.dctl ile ayni sabitler) ---
+M_DWG_TO_709 = np.array([[1.89861490, -0.79217618, -0.10643872],
+                         [-0.16894879, 1.48897575, -0.32002697],
+                         [-0.12153916, -0.31567585, 1.43721501]])
+M_P3_TO_709 = np.array([[1.22494018, -0.22494018, 0.0],
+                        [-0.04205695, 1.04205695, 0.0],
+                        [-0.01963755, -0.07863605, 1.09827360]])
+M_709_TO_DWG = np.array([[0.56276746, 0.32351659, 0.11371596],
+                         [0.07775464, 0.74957735, 0.17266802],
+                         [0.06466920, 0.19199869, 0.74333211]])
+M_709_TO_P3 = np.array([[0.82246197, 0.17753803, 0.0],
+                        [0.03319420, 0.96680580, 0.0],
+                        [0.01708263, 0.07239744, 0.91051993]])
+M_CAT_D60 = np.array([[1.01737572, 0.02550613, 0.00422117],
+                      [-0.00121541, 0.99427774, 0.00148081],
+                      [-0.00192088, -0.00681176, 0.92405095]])
+M_CAT_DCI = np.array([[0.96532374, -0.08120674, 0.00194699],
+                      [0.00412502, 1.04056116, 0.00386948],
+                      [-0.00242921, -0.01340066, 0.87040933]])
+
+
+def lin_to_dvint(L: float) -> float:
+    A, B, C, M = 0.0075, 7.0, 0.07329248, 10.44426855
+    LIN_CUT = 0.00262409
+    if L > LIN_CUT:
+        return (math.log2(L + A) + B) * C
+    return L * M
+
+
+def encode_output(c: np.ndarray, space: str, wp: str) -> np.ndarray:
+    if space == "REC709" and wp == "D65":
+        return c.copy()
+    l = np.maximum(0.0, c) ** 2.4
+    if wp == "D60":
+        l = M_CAT_D60 @ l
+    elif wp == "DCI":
+        l = M_CAT_DCI @ l
+    if space == "LINEAR":
+        return l
+    if space == "P3D65":
+        l = M_709_TO_P3 @ l
+        return np.maximum(0.0, l) ** (1.0 / 2.6)
+    if space == "DVINT":
+        l = M_709_TO_DWG @ l
+        return np.array([lin_to_dvint(max(0.0, v)) for v in l])
+    return np.maximum(0.0, l) ** (1.0 / 2.4)
+
 
 def clampf01(x: float) -> float:
     return max(0.0, min(1.0, x))
@@ -257,9 +304,20 @@ def transform(
     gamma: float = 1.0,
     gain: float = 1.0,
     mix_amount: float = 1.0,
+    density: float = 0.0,
+    print_shadow_preserve: float = 0.0,
+    print_shadow_falloff: float = 0.10,
+    input_gamut: str = "REC709",
+    output_space: str = "REC709",
+    out_wp: str = "D65",
 ) -> np.ndarray:
     orig = rgb.copy()
     sl = np.array([rec709_to_lin(rgb[0]), rec709_to_lin(rgb[1]), rec709_to_lin(rgb[2])])
+
+    if input_gamut == "DWG":
+        sl = M_DWG_TO_709 @ sl
+    elif input_gamut == "P3D65":
+        sl = M_P3_TO_709 @ sl
 
     ev = 2.0 ** exposure
     sl = np.maximum(0.0, sl * ev)
@@ -288,17 +346,21 @@ def transform(
         v = blackTint[0] + (1.0 - blackTint[0]) * v
         v = contrast_pivot_p(v, contrast, contrast_pivot_pt)
         if print_look != PNONE and print_strength > 0.0:
+            vpre = v
             if LEGACY_BW_PRINT:
                 v = bw_print_legacy(v, print_look, print_strength)
             else:
                 bw = apply_print(np.array([v, v, v]), print_look, print_strength)
                 v = bw[0]
+            if print_shadow_preserve > 0.0:
+                keep = 1.0 - smoothstep_f(print_shadow_preserve, print_shadow_preserve + print_shadow_falloff, vpre)
+                v = lerpf(v, vpre, keep)
         hb = clampf01(smoothstep_f(0.38, 0.95, v) * bleach * highlight_bleach)
         v = lerpf(v, 1.0, hb)
         v = lgg(v, lift, gamma, gain)
         v = clampf01(soft_shoulder(v, knee))
-        out = np.array([lerpf(orig[i], v, mix_amount) for i in range(3)])
-        return out
+        outv = encode_output(np.array([v, v, v]), output_space, out_wp)
+        return np.array([lerpf(orig[i], outv[i], mix_amount) for i in range(3)])
 
     c = np.array([naka(lin[0], kR, nR), naka(lin[1], kG, nG), naka(lin[2], kB, nB)])
     sd_w = 1.0 - smoothstep_f(0.0, 0.45, luma709(c))
@@ -310,16 +372,26 @@ def transform(
     luma = luma709(c)
     c = luma + (c - luma) * satTotal
 
+    if density > 0.0:
+        chroma = max(0.0, float(np.max(c)) - float(np.min(c)))
+        d = density * 0.35 * smoothstep_f(0.05, 0.60, chroma)
+        c = c * (1.0 - d)
+
     luma2 = luma709(c)
     hb = clampf01(smoothstep_f(0.38, 0.95, luma2) * bleach * highlight_bleach)
     pw = np.array([1.000, 0.985, 0.940])
     c = c + (pw - c) * hb
 
+    cpre = c.copy()
     c = apply_print(c, print_look, print_strength)
+    if print_shadow_preserve > 0.0:
+        keep = 1.0 - smoothstep_f(print_shadow_preserve, print_shadow_preserve + print_shadow_falloff, luma709(cpre))
+        c = np.array([lerpf(c[i], cpre[i], keep) for i in range(3)])
     c = chroma_rolloff(c, chroma_protect)
     c = np.array([lgg(c[i], lift, gamma, gain) for i in range(3)])
     c = np.array([soft_shoulder(c[i], knee) for i in range(3)])
     c = np.clip(c, 0.0, 1.0)
+    c = encode_output(c, output_space, out_wp)
     return np.array([lerpf(orig[i], c[i], mix_amount) for i in range(3)])
 
 

@@ -2,6 +2,32 @@
 
 All notable changes to Banyo are documented here.
 
+## [1.3.0] — Unreleased
+
+Driven by working-colorist feedback (thanks Koray Civan).
+
+### Added
+- **Neutral bypass default:** Film Stock now includes **None — Bypass** and it is
+  the default. Adding the DCTL no longer changes the image; the look starts when
+  a stock is picked. Saved grades are unaffected (existing combo indices kept).
+- **Output Color Space** — Rec.709 Display (default, bit-exact), DaVinci
+  Intermediate (DWG), P3-D65 gamma 2.6, or Linear Rec.709. Lets Banyo live in a
+  wide-gamut pipeline **before** the output transform instead of after it.
+- **Output White Point** — D65 (default), D60 (ACES) or DCI white, Bradford
+  chromatic adaptation.
+- **Input Gamut** — Rec.709, DaVinci Wide Gamut or P3-D65 primaries conversion
+  (transfer decode was already there; primaries now convert too).
+- **Density slider** — film dye density: saturated regions lose luminance as
+  saturation rises, like dye layers thickening. Neutral at 0 (default).
+- **Print Shadow Preserve / Falloff** — a luma zone (position + falloff, HDR
+  palette style) that the print stage leaves untouched, so blacks set in
+  correction stay black after the look. Neutral at 0 (default).
+
+### Notes
+- All new controls default to a **bit-exact passthrough** of v1.2.0 behavior —
+  the golden grid passes unchanged with defaults.
+- Python reference (`tools/compare.py`) mirrors every new stage.
+
 ## [1.2.0] — 2026-07-02
 
 ### Added
