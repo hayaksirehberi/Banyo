@@ -19,6 +19,11 @@ All notable changes to Banyo are documented here.
   v1.1.0 → v1.2.0 transition record.
 - README: input + Filmic Log Mapping workflow table.
 
+### Fixed
+- `install-macos.command` now also finds the system-level LUT folder
+  (`/Library/Application Support/...`) and falls back to `sudo` when the
+  user-level folder does not exist.
+
 ## [1.1.0] — 2026-07-02
 
 ### Added
