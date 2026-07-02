@@ -1,39 +1,183 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" width="1200" height="400" role="img" aria-label="Banyo - Film Emulation for DaVinci Resolve">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" width="1200" height="400" role="img" aria-label="Banyo — Film Emulation for DaVinci Resolve">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#0c0b0e"/>
-      <stop offset="1" stop-color="#16131a"/>
+    <!-- Background -->
+    <linearGradient id="bgDeep" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#08070a"/>
+      <stop offset="45%" stop-color="#121018"/>
+      <stop offset="100%" stop-color="#1a1520"/>
     </linearGradient>
-    <radialGradient id="glow" cx="50%" cy="42%" r="60%">
-      <stop offset="0" stop-color="#c8602e" stop-opacity="0.30"/>
-      <stop offset="0.55" stop-color="#7a2f1f" stop-opacity="0.10"/>
-      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    <radialGradient id="warmGlow" cx="28%" cy="58%" r="48%">
+      <stop offset="0%" stop-color="#e87840" stop-opacity="0.35"/>
+      <stop offset="40%" stop-color="#9a3d28" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#000" stop-opacity="0"/>
     </radialGradient>
+    <radialGradient id="coolGlow" cx="78%" cy="35%" r="42%">
+      <stop offset="0%" stop-color="#3d6eb8" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tealShadow" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1a4a52" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#1a4a52" stop-opacity="0.15"/>
+      <stop offset="100%" stop-color="#1a4a52" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Chemical bath liquid -->
+    <linearGradient id="bathLiquid" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#c87848" stop-opacity="0.9"/>
+      <stop offset="55%" stop-color="#8a4028" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#4a2218" stop-opacity="0.95"/>
+    </linearGradient>
+    <linearGradient id="bathSurface" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#f0a060" stop-opacity="0"/>
+      <stop offset="30%" stop-color="#ffc080" stop-opacity="0.5"/>
+      <stop offset="70%" stop-color="#e89050" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#f0a060" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Wordmark -->
+    <linearGradient id="titleGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#faf6ef"/>
+      <stop offset="55%" stop-color="#e8dfd0"/>
+      <stop offset="100%" stop-color="#c8b8a0"/>
+    </linearGradient>
+    <linearGradient id="accentLine" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#e0524a" stop-opacity="0"/>
+      <stop offset="20%" stop-color="#e0524a"/>
+      <stop offset="50%" stop-color="#46c06a"/>
+      <stop offset="80%" stop-color="#4f86e8"/>
+      <stop offset="100%" stop-color="#4f86e8" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Curve glow filters -->
+    <filter id="curveGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="softGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="8" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="filmGrain" x="0%" y="0%" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="4" seed="42" result="noise"/>
+      <feColorMatrix type="saturate" values="0" in="noise" result="gray"/>
+      <feBlend in="SourceGraphic" in2="gray" mode="overlay" result="blend"/>
+      <feComponentTransfer in="blend">
+        <feFuncA type="linear" slope="0.04"/>
+      </feComponentTransfer>
+    </filter>
+
+    <!-- Film perforation pattern -->
+    <pattern id="perf" x="0" y="0" width="54" height="40" patternUnits="userSpaceOnUse">
+      <rect width="54" height="40" fill="#050406"/>
+      <rect x="14" y="14" width="26" height="12" rx="2.5" fill="#ddd5c8" opacity="0.75"/>
+    </pattern>
+
+    <!-- Naka-Rushton style curves (parametric approximation) -->
+    <clipPath id="chartClip">
+      <rect x="680" y="72" width="460" height="256" rx="8"/>
+    </clipPath>
   </defs>
 
-  <rect width="1200" height="400" fill="url(#bg)"/>
-  <rect width="1200" height="400" fill="url(#glow)"/>
+  <!-- Base layers -->
+  <rect width="1200" height="400" fill="url(#bgDeep)"/>
+  <rect width="1200" height="400" fill="url(#warmGlow)"/>
+  <rect width="1200" height="400" fill="url(#coolGlow)"/>
+  <rect width="1200" height="400" fill="url(#tealShadow)" opacity="0.6"/>
 
-  <!-- faint RGB characteristic curves (color-science motif) -->
-  <g fill="none" stroke-width="3" opacity="0.22" stroke-linecap="round">
-    <path d="M120 300 C 380 300, 520 110, 1080 105" stroke="#e0524a"/>
-    <path d="M120 312 C 400 312, 540 130, 1080 120" stroke="#46c06a"/>
-    <path d="M120 324 C 420 324, 560 150, 1080 138" stroke="#4f86e8"/>
+  <!-- Subtle scanlines -->
+  <g opacity="0.04">
+    <path d="M0 80 H1200 M0 120 H1200 M0 160 H1200 M0 200 H1200 M0 240 H1200 M0 280 H1200 M0 320 H1200 M0 360 H1200" stroke="#fff" stroke-width="1"/>
   </g>
 
-  <!-- film strip: top -->
-  <rect x="0" y="0" width="1200" height="40" fill="#050406"/>
-  <g fill="#e8e1d4" opacity="0.85">
-    <rect x="24" y="14" width="26" height="12" rx="2"/><rect x="78" y="14" width="26" height="12" rx="2"/><rect x="132" y="14" width="26" height="12" rx="2"/><rect x="186" y="14" width="26" height="12" rx="2"/><rect x="240" y="14" width="26" height="12" rx="2"/><rect x="294" y="14" width="26" height="12" rx="2"/><rect x="348" y="14" width="26" height="12" rx="2"/><rect x="402" y="14" width="26" height="12" rx="2"/><rect x="456" y="14" width="26" height="12" rx="2"/><rect x="510" y="14" width="26" height="12" rx="2"/><rect x="564" y="14" width="26" height="12" rx="2"/><rect x="618" y="14" width="26" height="12" rx="2"/><rect x="672" y="14" width="26" height="12" rx="2"/><rect x="726" y="14" width="26" height="12" rx="2"/><rect x="780" y="14" width="26" height="12" rx="2"/><rect x="834" y="14" width="26" height="12" rx="2"/><rect x="888" y="14" width="26" height="12" rx="2"/><rect x="942" y="14" width="26" height="12" rx="2"/><rect x="996" y="14" width="26" height="12" rx="2"/><rect x="1050" y="14" width="26" height="12" rx="2"/><rect x="1104" y="14" width="26" height="12" rx="2"/><rect x="1158" y="14" width="18" height="12" rx="2"/>
+  <!-- Film strips -->
+  <rect x="0" y="0" width="1200" height="40" fill="url(#perf)"/>
+  <rect x="0" y="360" width="1200" height="40" fill="url(#perf)"/>
+  <rect x="0" y="0" width="1200" height="40" fill="#000" opacity="0.25"/>
+  <rect x="0" y="360" width="1200" height="40" fill="#000" opacity="0.25"/>
+
+  <!-- Left: developing tank (banyo metaphor) -->
+  <g transform="translate(88, 108)" filter="url(#softGlow)">
+    <!-- Tank outer -->
+    <path d="M0 52 L12 200 L188 200 L200 52 Z" fill="#1e1c24" stroke="#3a3545" stroke-width="1.5"/>
+    <path d="M8 60 L18 192 L182 192 L192 60 Z" fill="#141218" stroke="#2a2735" stroke-width="1"/>
+    <!-- Liquid -->
+    <path d="M14 95 Q100 88 186 95 L182 192 L18 192 Z" fill="url(#bathLiquid)"/>
+    <!-- Surface shimmer -->
+    <ellipse cx="100" cy="96" rx="78" ry="6" fill="url(#bathSurface)"/>
+    <!-- Latent image emerging (abstract frame) -->
+    <g opacity="0.55">
+      <rect x="52" y="118" width="96" height="58" rx="3" fill="#0a090c" stroke="#5a5048" stroke-width="0.8"/>
+      <rect x="56" y="122" width="88" height="50" rx="2" fill="#1a1410"/>
+      <rect x="60" y="128" width="36" height="22" rx="1" fill="#3a2820" opacity="0.8"/>
+      <rect x="100" y="132" width="40" height="18" rx="1" fill="#2a3848" opacity="0.7"/>
+      <circle cx="130" cy="148" r="10" fill="#8a5040" opacity="0.5"/>
+    </g>
+    <!-- Bubbles -->
+    <circle cx="42" cy="145" r="3" fill="#f0b070" opacity="0.25"/>
+    <circle cx="158" cy="160" r="2" fill="#f0b070" opacity="0.2"/>
+    <circle cx="72" cy="175" r="2.5" fill="#f0b070" opacity="0.18"/>
+    <circle cx="128" cy="168" r="1.5" fill="#f0c080" opacity="0.3"/>
   </g>
-  <!-- film strip: bottom -->
-  <rect x="0" y="360" width="1200" height="40" fill="#050406"/>
-  <g fill="#e8e1d4" opacity="0.85">
-    <rect x="24" y="374" width="26" height="12" rx="2"/><rect x="78" y="374" width="26" height="12" rx="2"/><rect x="132" y="374" width="26" height="12" rx="2"/><rect x="186" y="374" width="26" height="12" rx="2"/><rect x="240" y="374" width="26" height="12" rx="2"/><rect x="294" y="374" width="26" height="12" rx="2"/><rect x="348" y="374" width="26" height="12" rx="2"/><rect x="402" y="374" width="26" height="12" rx="2"/><rect x="456" y="374" width="26" height="12" rx="2"/><rect x="510" y="374" width="26" height="12" rx="2"/><rect x="564" y="374" width="26" height="12" rx="2"/><rect x="618" y="374" width="26" height="12" rx="2"/><rect x="672" y="374" width="26" height="12" rx="2"/><rect x="726" y="374" width="26" height="12" rx="2"/><rect x="780" y="374" width="26" height="12" rx="2"/><rect x="834" y="374" width="26" height="12" rx="2"/><rect x="888" y="374" width="26" height="12" rx="2"/><rect x="942" y="374" width="26" height="12" rx="2"/><rect x="996" y="374" width="26" height="12" rx="2"/><rect x="1050" y="374" width="26" height="12" rx="2"/><rect x="1104" y="374" width="26" height="12" rx="2"/><rect x="1158" y="374" width="18" height="12" rx="2"/>
+  <text x="188" y="328" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="13" fill="#7a6e62" opacity="0.85">the chemical bath</text>
+
+  <!-- Right: characteristic curves chart -->
+  <g clip-path="url(#chartClip)">
+    <rect x="680" y="72" width="460" height="256" rx="10" fill="#0e0d11" stroke="#2a2730" stroke-width="1" opacity="0.92"/>
+    <!-- Grid -->
+    <g stroke="#2a2835" stroke-width="0.6" opacity="0.7">
+      <line x1="720" y1="120" x2="1100" y2="120"/>
+      <line x1="720" y1="170" x2="1100" y2="170"/>
+      <line x1="720" y1="220" x2="1100" y2="220"/>
+      <line x1="720" y1="270" x2="1100" y2="270"/>
+      <line x1="780" y1="100" x2="780" y2="300"/>
+      <line x1="880" y1="100" x2="880" y2="300"/>
+      <line x1="980" y1="100" x2="980" y2="300"/>
+    </g>
+    <text x="1128" y="300" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-size="10" font-weight="600" letter-spacing="2.5" fill="#6a6258">NAKA–RUSHTON</text>
+    <text x="1128" y="314" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-size="9" fill="#5a5248">per-channel response</text>
+    <!-- Curves with glow -->
+    <g filter="url(#curveGlow)" fill="none" stroke-width="2.8" stroke-linecap="round">
+      <path d="M720 290 C 780 288, 820 260, 860 210 S 940 130, 1100 108" stroke="#e0524a" opacity="0.95"/>
+      <path d="M720 290 C 790 286, 835 248, 875 195 S 955 125, 1100 118" stroke="#46c06a" opacity="0.95"/>
+      <path d="M720 290 C 800 284, 850 236, 890 180 S 970 120, 1100 128" stroke="#4f86e8" opacity="0.95"/>
+    </g>
+    <!-- Toe region highlight -->
+    <path d="M720 290 C 740 289, 755 285, 770 278" fill="none" stroke="#f4eee3" stroke-width="1" opacity="0.15" stroke-linecap="round"/>
+    <!-- Crossover annotation -->
+    <circle cx="920" cy="155" r="4" fill="#d98a5b" opacity="0.6"/>
+    <text x="932" y="158" font-family="Helvetica, Arial, sans-serif" font-size="9" fill="#8a7e70">crossover</text>
   </g>
 
-  <!-- wordmark -->
-  <text x="600" y="205" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="128" font-weight="700" letter-spacing="14" fill="#f4eee3">BANYO</text>
-  <text x="600" y="252" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="21" font-weight="500" letter-spacing="9" fill="#a59c8d">FILM EMULATION · DAVINCI RESOLVE</text>
-  <text x="600" y="300" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="24" fill="#d98a5b">develop your footage.</text>
+  <!-- Center: wordmark block -->
+  <g transform="translate(600, 188)">
+    <text x="0" y="8" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="108" font-weight="700" letter-spacing="18" fill="url(#titleGrad)">BANYO</text>
+    <text x="0" y="48" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="600" letter-spacing="7" fill="#9a9080">FILM EMULATION</text>
+    <text x="0" y="72" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="500" letter-spacing="5" fill="#6a6258">DAVINCI RESOLVE · DCTL</text>
+    <!-- Tagline -->
+    <text x="0" y="108" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="22" fill="#d98a5b">develop your footage.</text>
+    <rect x="-180" y="122" width="360" height="1" fill="#3a3545" opacity="0.6"/>
+  </g>
+
+  <!-- Feature pills -->
+  <g font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="600" letter-spacing="1.2">
+    <rect x="398" y="318" width="108" height="26" rx="13" fill="#1a1820" stroke="#3a3548" stroke-width="1"/>
+    <text x="452" y="335" text-anchor="middle" fill="#a59c8d">17 STOCKS</text>
+    <rect x="516" y="318" width="108" height="26" rx="13" fill="#1a1820" stroke="#3a3548" stroke-width="1"/>
+    <text x="570" y="335" text-anchor="middle" fill="#a59c8d">NO LUTs</text>
+    <rect x="634" y="318" width="168" height="26" rx="13" fill="#1a1820" stroke="#3a3548" stroke-width="1"/>
+    <text x="718" y="335" text-anchor="middle" fill="#a59c8d">PROCEDURAL</text>
+  </g>
+
+  <!-- Light leak accent (top right) -->
+  <path d="M1050 40 Q1120 80 1180 40 L1200 0 L1050 0 Z" fill="#e87840" opacity="0.06"/>
+  <path d="M0 360 Q60 320 120 360 L0 400 Z" fill="#4f86e8" opacity="0.05"/>
+
+  <!-- Film grain overlay -->
+  <rect width="1200" height="400" filter="url(#filmGrain)" opacity="0.5" style="mix-blend-mode:overlay"/>
 </svg>
