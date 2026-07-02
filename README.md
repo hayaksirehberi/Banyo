@@ -320,9 +320,6 @@ more exposure or contrast trimming than a Rec.709 source.
 | ARRI / Sony log | LogC3 / S-Log3 | ON | Same working space; trim as needed |
 | Hard / creative | Rec.709 or Linear | OFF | Raw linear → naka; much more contrast |
 
-Starter looks: see [`presets/`](presets/) for parameter manifests you can dial in
-or save as PowerGrades from Resolve.
-
 ## Color management notes
 
 - Banyo expects **scene-linear internally** and linearizes from the selected input

@@ -9,7 +9,6 @@ All notable changes to Banyo are documented here.
   Rec.709 input; cell-based `golden.json` and `diff-report.md`.
 - **Stock parameter tables** in `Banyo.dctl` — `__CONSTANT__` arrays indexed by
   film-stock combo (replaces 17-branch `if/else`).
-- **PowerGrade manifests** in `presets/` — starter look parameter sets.
 - `tools/dctl_array_test.dctl` — minimal compile check for constant float arrays.
 
 ### Changed
