@@ -257,6 +257,7 @@ selectors (Resolve always renders combo boxes last).
 | Saturation | 1.0 | 0–2 | Stock base × user |
 | Density | 0.0 | 0–1 | Film dye density: darkens saturated regions (luma drop with chroma) |
 | Highlight Bleach | 1.0 | 0–2 | Desaturate + lift highlights |
+| Highlight Recovery | 0.0 | 0–1 | Re-opens the shoulder: renormalizes the naka top end, raises the soft-clip knee and eases bleach flattening — restores highlight separation |
 | Chroma Rolloff | 0.0 | 0–1 | Gamut compression of saturated pixels |
 | Print Strength | 0.8 | 0–1 | Blend of the print stage |
 | Print Shadow Preserve | 0.0 | 0–0.35 | Luma position below which the print stage is bypassed — keeps graded blacks black |

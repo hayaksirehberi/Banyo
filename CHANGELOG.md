@@ -25,6 +25,11 @@ Driven by working-colorist feedback (thanks Koray Civan).
   palette style) that the print stage leaves untouched, so blacks set in
   correction stay black after the look. Neutral at 0 (default).
 
+- **Highlight Recovery slider** — the stacked shoulder (Cineon log + naka +
+  print contrast + bleach + soft-clip) compressed input 0.8–1.0 into ~0.06 of
+  output. Recovery renormalizes the naka top end against the display-white
+  reference, raises the soft-clip knee (0.82→0.97) and scales back bleach
+  flattening: top-end separation doubles at 1.0. Neutral at 0 (default).
 - **sRGB input** — piecewise sRGB EOTF decode for JPEG / stills / web sources
   (sRGB ≠ Rec.709 in the shadows; picking the right one matters).
 - README: CST recipe for the wide-gamut output workflow (Tone Mapping None,

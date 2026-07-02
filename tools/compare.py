@@ -306,6 +306,7 @@ def transform(
     shadow_detail: float = 0.4,
     saturation: float = 1.0,
     highlight_bleach: float = 1.0,
+    highlight_recovery: float = 0.0,
     chroma_protect: float = 0.0,
     print_strength: float = 0.8,
     lift: float = 0.0,
@@ -350,11 +351,16 @@ def transform(
     lin = lin + fl
 
     kR, kG, kB, nR, nG, nB, blackTint, sat_base, bleach, isBW, bwW = load_stock(stock)
-    knee = 0.82
+    knee = lerpf(0.82, 0.97, highlight_recovery)
+    hbScale = 1.0 - 0.4 * highlight_recovery
 
     if isBW:
         E = float(np.dot(lin, bwW))
         v = naka(E, kR, nR)
+        if highlight_recovery > 0.0:
+            Ew = (lin_to_cineon(ev) ** 2.4 if filmic_map else ev) + shadow_detail * 0.010
+            wV = naka(Ew, kR, nR)
+            v *= lerpf(1.0, 1.0 / max(wV, 0.5), highlight_recovery * smoothstep_f(0.55, 0.95, v))
         v = shadow_lift_v(v, shadow_detail, 1.0 - smoothstep_f(0.0, 0.45, v))
         v = blackTint[0] + (1.0 - blackTint[0]) * v
         v = contrast_pivot_p(v, contrast, contrast_pivot_pt)
@@ -368,7 +374,7 @@ def transform(
             if print_shadow_preserve > 0.0:
                 keep = 1.0 - smoothstep_f(print_shadow_preserve, print_shadow_preserve + print_shadow_falloff, vpre)
                 v = lerpf(v, vpre, keep)
-        hb = clampf01(smoothstep_f(0.38, 0.95, v) * bleach * highlight_bleach)
+        hb = clampf01(smoothstep_f(0.38, 0.95, v) * bleach * highlight_bleach * hbScale)
         v = lerpf(v, 1.0, hb)
         v = lgg(v, lift, gamma, gain)
         v = clampf01(soft_shoulder(v, knee))
@@ -376,6 +382,11 @@ def transform(
         return np.array([lerpf(orig[i], outv[i], mix_amount) for i in range(3)])
 
     c = np.array([naka(lin[0], kR, nR), naka(lin[1], kG, nG), naka(lin[2], kB, nB)])
+    if highlight_recovery > 0.0:
+        Ew = (lin_to_cineon(ev) ** 2.4 if filmic_map else ev) + shadow_detail * 0.010
+        ws = np.array([naka(Ew, kR, nR), naka(Ew, kG, nG), naka(Ew, kB, nB)])
+        for i in range(3):
+            c[i] *= lerpf(1.0, 1.0 / max(ws[i], 0.5), highlight_recovery * smoothstep_f(0.55, 0.95, c[i]))
     sd_w = 1.0 - smoothstep_f(0.0, 0.45, luma709(c))
     c = np.array([shadow_lift_v(c[i], shadow_detail, sd_w) for i in range(3)])
     c = blackTint + (1.0 - blackTint) * c
@@ -391,7 +402,7 @@ def transform(
         c = c * (1.0 - d)
 
     luma2 = luma709(c)
-    hb = clampf01(smoothstep_f(0.38, 0.95, luma2) * bleach * highlight_bleach)
+    hb = clampf01(smoothstep_f(0.38, 0.95, luma2) * bleach * highlight_bleach * hbScale)
     pw = np.array([1.000, 0.985, 0.940])
     c = c + (pw - c) * hb
 

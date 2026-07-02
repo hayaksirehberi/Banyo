@@ -23,6 +23,7 @@ DEFINE_UI_PARAMS(shadow_detail, Shadow Detail, DCTLUI_SLIDER_FLOAT, 0.4, 0.0, 1.
 DEFINE_UI_PARAMS(saturation, Saturation, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 2.0, 0.01)
 DEFINE_UI_PARAMS(density, Density, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 1.0, 0.01)
 DEFINE_UI_PARAMS(highlight_bleach, Highlight Bleach, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 2.0, 0.01)
+DEFINE_UI_PARAMS(highlight_recovery, Highlight Recovery, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 1.0, 0.01)
 DEFINE_UI_PARAMS(chroma_protect, Chroma Rolloff, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 1.0, 0.01)
 DEFINE_UI_PARAMS(print_strength, Print Strength, DCTLUI_SLIDER_FLOAT, 0.8, 0.0, 1.0, 0.01)
 DEFINE_UI_PARAMS(print_shadow_preserve, Print Shadow Preserve, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 0.35, 0.001)
@@ -320,12 +321,21 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
     float3 bwW = make_float3(ST_bwWx[s], ST_bwWy[s], ST_bwWz[s]);
 
     float3 orig = make_float3(p_R, p_G, p_B);
-    const float knee = 0.82f;
+    // Highlight Recovery ayrica softclip dizini yukseltir ve bleach
+    // duzlestirmesini azaltir — ust bolgede gercek ayrim geri gelir.
+    const float knee = lerpf(0.82f, 0.97f, highlight_recovery);
+    const float hbScale = 1.0f - 0.4f * highlight_recovery;
 
     // --- siyah-beyaz yolu ---
     if (isBW) {
         float E = lin.x * bwW.x + lin.y * bwW.y + lin.z * bwW.z;
         float v = naka(E, kR, nR);
+        if (highlight_recovery > 0.0f) {
+            float Ew = filmic_map ? _powf(lin_to_cineon(ev), 2.4f) : ev;
+            Ew += shadow_detail * 0.010f;
+            float wV = naka(Ew, kR, nR);
+            v *= lerpf(1.0f, 1.0f / _fmaxf(wV, 0.5f), highlight_recovery * smoothstep_f(0.55f, 0.95f, v));
+        }
         // toe genisletme fog'dan ONCE (renkli yol ile ayni gerekce)
         v = shadow_lift_v(v, shadow_detail, 1.0f - smoothstep_f(0.0f, 0.45f, v));
         v = blackTint.x + (1.0f - blackTint.x) * v;
@@ -340,7 +350,7 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
                 v = lerpf(v, vpre, keep);
             }
         }
-        float hb = clampf01(smoothstep_f(0.38f, 0.95f, v) * bleach * highlight_bleach);
+        float hb = clampf01(smoothstep_f(0.38f, 0.95f, v) * bleach * highlight_bleach * hbScale);
         v = lerpf(v, 1.0f, hb);
         v = lgg(v, lift, gamma, gain);
         v = clampf01(soft_shoulder(v, knee));
@@ -350,6 +360,18 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
 
     // --- renkli yol ---
     float3 c = make_float3(naka(lin.x, kR, nR), naka(lin.y, kG, nG), naka(lin.z, kB, nB));
+
+    // --- HIGHLIGHT RECOVERY: naka omzunun ustunu yeniden ac ---
+    // Display beyazi (1.0) zincirden gecince naka'da ~0.85'e duser; ustu asimptotik
+    // sikisir. Recovery, ust bolgeyi bu beyaz referansina gore normalize eder.
+    if (highlight_recovery > 0.0f) {
+        float Ew = filmic_map ? _powf(lin_to_cineon(ev), 2.4f) : ev;
+        Ew += shadow_detail * 0.010f;
+        float wR = naka(Ew, kR, nR), wG = naka(Ew, kG, nG), wB = naka(Ew, kB, nB);
+        c.x *= lerpf(1.0f, 1.0f / _fmaxf(wR, 0.5f), highlight_recovery * smoothstep_f(0.55f, 0.95f, c.x));
+        c.y *= lerpf(1.0f, 1.0f / _fmaxf(wG, 0.5f), highlight_recovery * smoothstep_f(0.55f, 0.95f, c.y));
+        c.z *= lerpf(1.0f, 1.0f / _fmaxf(wB, 0.5f), highlight_recovery * smoothstep_f(0.55f, 0.95f, c.z));
+    }
 
     // --- SHADOW DETAIL 2/2: toe genisletme, FOG'DAN ONCE ---
     // Fog'dan once uygulanir: gercek sinyal farklarini genisletir; fog'dan
@@ -378,7 +400,7 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
     }
 
     float luma2 = luma709(c);
-    float hb = clampf01(smoothstep_f(0.38f, 0.95f, luma2) * bleach * highlight_bleach);
+    float hb = clampf01(smoothstep_f(0.38f, 0.95f, luma2) * bleach * highlight_bleach * hbScale);
     float3 pw = make_float3(1.000f, 0.985f, 0.940f);
     c = make_float3(lerpf(c.x, pw.x, hb), lerpf(c.y, pw.y, hb), lerpf(c.z, pw.z, hb));
 
