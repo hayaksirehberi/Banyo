@@ -2,6 +2,23 @@
 
 All notable changes to Banyo are documented here.
 
+## [1.5.0] — 2026-07-11
+
+### Added
+- **Neutral Balance (printer lights), default 1.0.** In a real film chain the
+  negative's overall cast is normalized by printer lights / scanner balance;
+  only the crossover, fog and highlight character survive. Banyo previously
+  baked the raw per-channel balance, so warm stocks (Portra especially) washed
+  the whole frame yellow — neutral mid-gray came out with R−B ≈ +0.14. Since
+  `naka(E, k, n)` depends only on `E/k`, per-channel `k` is exactly a
+  per-channel exposure gain: Neutral Balance lerps `kR`/`kB` toward `kG`,
+  which is mathematically identical to printer lights. At the default, neutral
+  mid-gray stays neutral (R−B ≈ +0.03, from print/bleach), shadows show the
+  print's teal, highlights stay warm — a true crossover instead of a uniform
+  cast. Set to 0.0 for the old raw stock balance (e.g. CineStill's tungsten
+  blue as a creative look). B&W stocks are unaffected.
+- Golden grid re-recorded for the new default (meta 1.3.0).
+
 ## [1.4.0] — 2026-07-11
 
 Color-management pass, driven by colorist feedback from Koray Civan.

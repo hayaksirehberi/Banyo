@@ -323,6 +323,7 @@ def transform(
     gain: float = 1.0,
     mix_amount: float = 1.0,
     density: float = 0.0,
+    neutral_balance: float = 1.0,
     print_shadow_preserve: float = 0.0,
     print_shadow_falloff: float = 0.10,
     input_gamut: str = "REC709",
@@ -362,6 +363,9 @@ def transform(
     lin = lin + fl
 
     kR, kG, kB, nR, nG, nB, blackTint, sat_base, bleach, isBW, bwW = load_stock(stock)
+    # Neutral Balance (printer lights): k'lari yesil referansina cek
+    kR = lerpf(kR, kG, neutral_balance)
+    kB = lerpf(kB, kG, neutral_balance)
     knee = lerpf(0.82, 0.97, highlight_recovery)
     hbScale = 1.0 - 0.4 * highlight_recovery
 
@@ -518,7 +522,7 @@ def cmd_record(only: str | None) -> None:
     else:
         data = {
             "meta": {
-                "version": "1.2.0",
+                "version": "1.3.0",
                 "input_cs": "REC709D24",
                 "legacy_bw_print": LEGACY_BW_PRINT,
                 "recorded_at": datetime.now(timezone.utc).isoformat(),

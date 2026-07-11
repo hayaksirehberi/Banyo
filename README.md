@@ -225,6 +225,21 @@ Vision3 250D / 500T; Fuji Superia 400, Pro 400H, Velvia 50, Provia 100F; Kodak
 Ektachrome E100, Kodachrome 64; Cinestill 800T; and B&W: Tri-X 400, Ilford HP5,
 T-Max 400.
 
+### Neutral Balance — printer lights
+
+In a real photochemical chain the negative's overall color balance never reaches
+the screen raw: printer lights (or the scanner's balance pass) normalize it, and
+what survives is the *crossover* — how the balance shifts across the tonal range —
+plus the fog and highlight character. Banyo models this with **Neutral Balance**.
+
+Because `naka(E, k, n)` depends only on `E/k`, the per-channel `k` is exactly a
+per-channel exposure gain. Neutral Balance pulls `kR`/`kB` toward the green
+channel's `k` — mathematically identical to printer lights. At **1.0** (default)
+a neutral mid-gray stays essentially neutral and the stock speaks through its
+slope crossover, base fog, saturation, and bleach. At **0.0** you get the raw
+per-channel balance — e.g. Portra's strong warm wash or CineStill's tungsten
+blue — as a deliberate creative choice.
+
 ## Embedded print emulation
 
 The print stage is a parametric model of a **print-film transfer**, not a copy of any
@@ -262,6 +277,7 @@ selectors (Resolve always renders combo boxes last).
 | Shadow Detail | 0.4 | 0–1 | Pre-curve flare + pre-fog toe expansion |
 | Saturation | 1.0 | 0–2 | Stock base × user |
 | Density | 0.0 | 0–1 | Film dye density: darkens saturated regions (luma drop with chroma) |
+| Neutral Balance | 1.0 | 0–1 | Printer-lights mid-gray normalization: neutralizes the stock's uniform color cast, keeps the crossover / fog / bleach character. 0 = raw stock balance |
 | Highlight Bleach | 1.0 | 0–2 | Desaturate + lift highlights |
 | Highlight Recovery | 0.0 | 0–1 | Re-opens the shoulder: renormalizes the naka top end, raises the soft-clip knee and eases bleach flattening — restores highlight separation |
 | Chroma Rolloff | 0.0 | 0–1 | Gamut compression of saturated pixels |

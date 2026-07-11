@@ -8,7 +8,7 @@
 //  Linear / Cineon / DaVinci Intermediate / ARRI LogC3 / Sony S-Log3 / ACEScct.
 //
 //  (c) Banyo  -  ucretsiz / free
-//  Version: 1.4.0
+//  Version: 1.5.0
 // ============================================================================
 
 // UI notu: Resolve paneli tipe gore gruplar (once slider'lar tanim sirasiyla,
@@ -22,6 +22,7 @@ DEFINE_UI_PARAMS(contrast_pivot_pt, Contrast Pivot, DCTLUI_SLIDER_FLOAT, 0.5, 0.
 DEFINE_UI_PARAMS(shadow_detail, Shadow Detail, DCTLUI_SLIDER_FLOAT, 0.4, 0.0, 1.0, 0.01)
 DEFINE_UI_PARAMS(saturation, Saturation, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 2.0, 0.01)
 DEFINE_UI_PARAMS(density, Density, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 1.0, 0.01)
+DEFINE_UI_PARAMS(neutral_balance, Neutral Balance, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 1.0, 0.01)
 DEFINE_UI_PARAMS(highlight_bleach, Highlight Bleach, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 2.0, 0.01)
 DEFINE_UI_PARAMS(highlight_recovery, Highlight Recovery, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 1.0, 0.01)
 DEFINE_UI_PARAMS(chroma_protect, Chroma Rolloff, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 1.0, 0.01)
@@ -331,6 +332,13 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
     int s = stock;
     float kR = ST_kR[s], kG = ST_kG[s], kB = ST_kB[s];
     float nR = ST_nR[s], nG = ST_nG[s], nB = ST_nB[s];
+    // NEUTRAL BALANCE (printer lights): naka(E,k,n) yalniz E/k'ya bagli oldugu
+    // icin k saf kanal-basina pozlama olcegidir. k'lari yesil referansina cekmek,
+    // gercek zincirdeki printer-lights/tarayici dengesinin karsiligi: stogun
+    // uniform kastini notralize eder; crossover (n farklari), fog tinti ve
+    // bleach karakteri aynen kalir. 0 = cig stok dengesi (v1.4 davranisi).
+    kR = lerpf(kR, kG, neutral_balance);
+    kB = lerpf(kB, kG, neutral_balance);
     float3 blackTint = make_float3(ST_btR[s], ST_btG[s], ST_btB[s]);
     float sat_base = ST_sat[s];
     float bleach = ST_bleach[s];
