@@ -78,6 +78,13 @@ def lin_to_dvint(L: float) -> float:
     return L * M
 
 
+def lin_to_srgb(x: float) -> float:
+    x = max(0.0, x)
+    if x <= 0.0031308:
+        return x * 12.92
+    return 1.055 * x ** (1.0 / 2.4) - 0.055
+
+
 def encode_output(c: np.ndarray, gamut: str, gam: str, wp: str) -> np.ndarray:
     if gamut == "REC709" and gam == "G24" and wp == "D65":
         return c.copy()
@@ -94,6 +101,8 @@ def encode_output(c: np.ndarray, gamut: str, gam: str, wp: str) -> np.ndarray:
         return l
     if gam == "DVINT":
         return np.array([lin_to_dvint(max(0.0, v)) for v in l])
+    if gam == "SRGB":
+        return np.array([lin_to_srgb(v) for v in l])
     ig = (1.0 / 2.6) if gam == "G26" else (1.0 / 2.4)
     return np.maximum(0.0, l) ** ig
 
@@ -298,7 +307,7 @@ def transform(
     stock: str,
     print_look: int,
     filmic_map: bool,
-    exposure: float = -0.5,
+    exposure: float = 0.0,
     temp: float = 0.0,
     tint: float = 0.0,
     contrast: float = 0.8,
@@ -320,13 +329,15 @@ def transform(
     output_gamut: str = "REC709",
     output_gamma: str = "G24",
     out_wp: str = "D65",
-    input_cs: str = "REC709",
+    input_cs: str = "REC709D24",
 ) -> np.ndarray:
     orig = rgb.copy()
-    if input_cs == "SRGB":
+    if input_cs == "SRGB22":
         sl = np.array([srgb_to_lin(rgb[0]), srgb_to_lin(rgb[1]), srgb_to_lin(rgb[2])])
-    else:
+    elif input_cs == "REC709OETF":
         sl = np.array([rec709_to_lin(rgb[0]), rec709_to_lin(rgb[1]), rec709_to_lin(rgb[2])])
+    else:  # REC709D24 (display-referred BT.1886, varsayilan)
+        sl = np.maximum(0.0, rgb) ** 2.4
 
     if input_gamut == "DWG":
         sl = M_DWG_TO_709 @ sl
@@ -507,8 +518,8 @@ def cmd_record(only: str | None) -> None:
     else:
         data = {
             "meta": {
-                "version": "1.1.0",
-                "input_cs": "REC709",
+                "version": "1.2.0",
+                "input_cs": "REC709D24",
                 "legacy_bw_print": LEGACY_BW_PRINT,
                 "recorded_at": datetime.now(timezone.utc).isoformat(),
                 "vector_count": 50,

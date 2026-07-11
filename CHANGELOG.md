@@ -2,6 +2,37 @@
 
 All notable changes to Banyo are documented here.
 
+## [1.4.0] — 2026-07-11
+
+Color-management pass, driven by colorist feedback from Koray Civan.
+
+### Fixed
+- **Default Rec.709 decode is now display-referred (BT.1886 / pure 2.4 gamma).**
+  The old default decoded with the Rec.709 *scene OETF inverse* (effective
+  gamma ≈ 2.0), which put display mid-gray at ≈ 0.25 linear instead of 0.18 and
+  inverted the real-world effective-gamma ordering against sRGB. The correct
+  ordering now holds: Scene OETF (~2.0) < sRGB (2.2) < Display 2.4. The OETF
+  decode remains available as **Rec.709 Scene (OETF)** for genuinely
+  scene-encoded sources.
+- **Default Exposure moved from −0.5 to 0.0.** The −0.5 EV default was silently
+  compensating the OETF mid-gray shift; with the display 2.4 decode, mid-gray
+  lands on the film curve's tuned point at 0.0 EV. Net result: mid-gray and
+  midtones match the old default within ~1%; shadows sit where a 2.4 display
+  actually shows them.
+
+### Added
+- **sRGB (Display 2.2) output gamma** — enables proper sRGB and Display P3
+  (P3-D65 gamut + sRGB curve) deliverables.
+
+### Changed
+- **UI naming now follows the Resolve CST convention:** "Color Space" selects
+  gamut, "Gamma" selects the transfer curve, on both input and output. The old
+  input dropdown (a transfer picker labeled "Input Color Space") is renamed
+  **Input Gamma**; the gamut picker is now **Input Color Space**, listed first.
+- Transfer options are self-describing: "Rec.709 (Display 2.4)",
+  "Rec.709 Scene (OETF)", "sRGB (Display 2.2)".
+- Golden grid re-recorded for the new defaults (meta 1.2.0).
+
 ## [1.3.0] — 2026-07-03
 
 Driven by working-colorist feedback (thanks Koray Civan).

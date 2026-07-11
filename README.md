@@ -79,7 +79,7 @@ Pixels flow top-to-bottom. Stages in *italics* are user-defaulted to neutral/off
 ```
  input pixel (display-encoded)
         │
-   1.  Input transform        → scene-linear   (Rec.709 / G2.4 / Linear / Cineon / DaVinci Int. / LogC3 / S-Log3 / ACEScct)
+   1.  Input transform        → scene-linear   (Rec.709 Display 2.4 / Scene OETF / sRGB / Linear / Cineon / DaVinci Int. / LogC3 / S-Log3 / ACEScct)
    2.  Exposure               → ×2^EV          (linear)
    3.  Temperature / Tint     → RGB gains      (linear, camera-WB style)
    4.  Filmic Log Mapping     → Cineon-distributed working space (default ON)
@@ -109,12 +109,18 @@ their luminance equivalents.
 
 ### 1. Input transform → scene-linear
 The film math expects **scene-linear** light where mid-gray ≈ 0.18. The selected input
-color space is linearized accordingly:
+gamma is linearized accordingly:
 
-- **Rec.709** uses the true Rec.709 **OETF inverse** (piecewise, with the linear toe
-  segment below `V = 0.081`). This preserves near-black detail. A naïve pure-2.4 gamma
-  crushes deep shadows ~15× harder, which is why a dedicated "Rec.709 Gamma 2.4" option
-  is kept separately for legacy matching.
+- **Rec.709 (Display 2.4)** — the default — decodes with pure 2.4 gamma (BT.1886),
+  i.e. exactly what a Rec.709 image graded on a 2.4-gamma display *is*. Display
+  mid-gray lands directly on 0.18 linear, which is where the film model is tuned.
+- **Rec.709 Scene (OETF)** uses the Rec.709 **OETF inverse** (piecewise camera
+  encoding, effective gamma ≈ 2.0 with a linear toe). Use it only for genuinely
+  scene-encoded material: on display-referred footage it lifts mid-gray to ≈ 0.25
+  and visibly reduces contrast.
+- **sRGB (Display 2.2)** uses the sRGB piecewise EOTF (effective ≈ 2.2) — JPEG,
+  stills, web sources. The effective-gamma ordering is the real-world one:
+  Scene OETF (~2.0) < sRGB (2.2) < Display 2.4.
 - **Cineon Log** uses the standard Kodak transfer (gamma 0.6, ref-black 95,
   ref-white 685).
 - **DaVinci Intermediate** uses the official BMD whitepaper constants — the natural
@@ -248,7 +254,7 @@ selectors (Resolve always renders combo boxes last).
 
 | Parameter | Default | Range | Notes |
 |-----------|--------:|-------|-------|
-| Exposure Stops | −0.5 | −4…+4 | Linear, ×2^EV |
+| Exposure Stops | 0.0 | −4…+4 | Linear, ×2^EV |
 | Temperature | 0 | −1…+1 | Luma-normalized linear RGB gain (WB) |
 | Tint | 0 | −1…+1 | Luma-normalized linear RGB gain (WB) |
 | Contrast | 0.8 | 0.3…2 | Pivoted S-curve |
@@ -269,10 +275,10 @@ selectors (Resolve always renders combo boxes last).
 | Filmic Log Mapping | On | toggle | Log working space (tuned default); off = raw linear, much harder contrast |
 | Film Stock | **None — Bypass** | 17 stocks + bypass | Fresh nodes pass the image through untouched; pick a stock to start the look |
 | Print Look | Kodak 2383 | 7 looks | Print-film character |
-| Input Color Space | Rec.709 | Rec.709 / G2.4 / Linear / Cineon / DaVinci Intermediate / ARRI LogC3 / Sony S-Log3 / ACEScct / sRGB | Transfer-curve decode |
-| Input Gamut | Rec.709 | Rec.709 / DaVinci Wide Gamut / P3-D65 | Primaries conversion into the Rec.709 working space |
+| Input Color Space | Rec.709 - sRGB | Rec.709 / DaVinci Wide Gamut / P3-D65 | Primaries conversion into the Rec.709 working space |
+| Input Gamma | Rec.709 (Display 2.4) | Display 2.4 / Scene OETF / sRGB 2.2 / Linear / Cineon / DaVinci Intermediate / ARRI LogC3 / Sony S-Log3 / ACEScct | Transfer-curve decode |
 | Output Color Space | Rec.709 | Rec.709 / DaVinci Wide Gamut / P3-D65 | Output primaries — lets Banyo sit **before** the ODT |
-| Output Gamma | Gamma 2.4 | G2.4 / G2.6 / Linear / DaVinci Intermediate Log | Output transfer, independent of gamut |
+| Output Gamma | Gamma 2.4 | G2.4 / sRGB 2.2 / G2.6 / Linear / DaVinci Intermediate Log | Output transfer, independent of gamut |
 | Output White Point | D65 | D65 / D60 (ACES) / DCI | Bradford-adapted creative/delivery white |
 
 ## Installation
@@ -302,7 +308,8 @@ the official DCTL spec — it compiles identically on **Metal (macOS)**,
 ## Recommended workflow
 
 1. Put Banyo on its own node, early in the chain.
-2. Set **Input Color Space** to match your timeline (see table below).
+2. Set **Input Color Space** (gamut) and **Input Gamma** (transfer) to match your
+   timeline (see table below).
 3. Choose a **Film Stock**, then a **Print Look**.
 4. Balance with **Exposure / Temperature / Tint**, shape tone with **Contrast +
    Pivot** and **Shadow Detail**, then fine-tune **Saturation / Highlight Bleach**.
@@ -320,14 +327,16 @@ There is no “double log” — log and Rec.709 sources converge before the res
 curve. Log footage often carries a wider dynamic range, so you may need slightly
 more exposure or contrast trimming than a Rec.709 source.
 
-| Timeline / footage | Input Color Space | Filmic Log Mapping | Notes |
+| Timeline / footage | Input Gamma | Filmic Log Mapping | Notes |
 |---|---|---|---|
-| Standard Rec.709 | Rec.709 | ON (default) | Intended tuning path |
+| Standard Rec.709 (graded on a 2.4 display) | Rec.709 (Display 2.4) | ON (default) | Intended tuning path |
+| Scene-encoded Rec.709 (camera OETF) | Rec.709 Scene (OETF) | ON | Lifts mid-gray to ≈ 0.25 on display-referred footage — pick deliberately |
 | DaVinci Wide Gamut | DaVinci Intermediate | ON | DWG pipeline |
 | ACES | ACEScct | ON | Wider DR — trim exposure/contrast as needed |
 | ARRI / Sony log | LogC3 / S-Log3 | ON | Same working space; trim as needed |
-| JPEG / stills / web | sRGB | ON | sRGB piecewise EOTF ≠ Rec.709 — picking the wrong one shifts shadows and contrast |
-| Hard / creative | Rec.709 or Linear | OFF | Raw linear → naka; much more contrast |
+| JPEG / stills / web | sRGB (Display 2.2) | ON | sRGB effective ≈ 2.2 ≠ Rec.709 display 2.4 — picking the wrong one shifts contrast |
+| Display P3 source | sRGB (Display 2.2) + Input Color Space P3-D65 | ON | Display P3 = P3 primaries + sRGB curve |
+| Hard / creative | Display 2.4 or Linear | OFF | Raw linear → naka; much more contrast |
 
 ### Wide-gamut output: the CST that follows Banyo
 
@@ -352,9 +361,9 @@ Banyo’s default Rec.709 + Gamma 2.4 output pixel for pixel.
 ## Color management notes
 
 - Banyo expects **scene-linear internally** and linearizes from the selected input
-  space. For a Rec.709 timeline, leave **Input Color Space = Rec.709**.
-- In a **DaVinci Wide Gamut** timeline, set **Input = DaVinci Intermediate**.
-  In an **ACES** timeline, set **Input = ACEScct**. Log camera footage (LogC3 /
+  space. For a Rec.709 timeline, leave **Input Gamma = Rec.709 (Display 2.4)**.
+- In a **DaVinci Wide Gamut** timeline, set **Input Gamma = DaVinci Intermediate**.
+  In an **ACES** timeline, set **Input Gamma = ACEScct**. Log camera footage (LogC3 /
   S-Log3) can also feed Banyo directly before any input transform.
 - The output is **tone-mapped, display-referred** (Rec.709-like): the film response
   curve itself performs the linear→display mapping, so no separate output encode is
@@ -374,7 +383,7 @@ python3 -m pip install -r tools/requirements.txt
 python3 tools/compare.py --check    # compare against tools/golden/golden.json
 ```
 
-Golden scope: Rec.709 input, 50 vectors × 17 stocks × 7 prints × Filmic ON/OFF.
+Golden scope: Rec.709 (Display 2.4) input, 50 vectors × 17 stocks × 7 prints × Filmic ON/OFF.
 
 ## Limitations & honesty
 

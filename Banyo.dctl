@@ -4,17 +4,17 @@
 //  Karelerini banyoya sok. Tek node film look DCTL:
 //  per-stok negatif karakter + gomulu print emulasyonu (Kodak 2383 / Fuji 3513
 //  ve dahasi), highlight bleach, chroma rolloff, temp/tint, contrast + pivot.
-//  17 film stogu. Giris: Rec.709 / G2.4 / Linear / Cineon / DaVinci Intermediate /
-//  ARRI LogC3 / Sony S-Log3 / ACEScct (Rec.709 projede Input = Rec.709).
+//  17 film stogu. Giris gamma: Rec.709 Display 2.4 / Scene OETF / sRGB 2.2 /
+//  Linear / Cineon / DaVinci Intermediate / ARRI LogC3 / Sony S-Log3 / ACEScct.
 //
 //  (c) Banyo  -  ucretsiz / free
-//  Version: 1.3.0
+//  Version: 1.4.0
 // ============================================================================
 
 // UI notu: Resolve paneli tipe gore gruplar (once slider'lar tanim sirasiyla,
 // sonra checkbox, en altta combo'lar). Slider sirasi colorist akisina goredir:
 // pozlama/WB -> ton -> renk -> print -> cikis trim.
-DEFINE_UI_PARAMS(exposure, Exposure Stops, DCTLUI_SLIDER_FLOAT, -0.5, -4.0, 4.0, 0.01)
+DEFINE_UI_PARAMS(exposure, Exposure Stops, DCTLUI_SLIDER_FLOAT, 0.0, -4.0, 4.0, 0.01)
 DEFINE_UI_PARAMS(temp, Temperature, DCTLUI_SLIDER_FLOAT, 0.0, -1.0, 1.0, 0.01)
 DEFINE_UI_PARAMS(tint, Tint, DCTLUI_SLIDER_FLOAT, 0.0, -1.0, 1.0, 0.01)
 DEFINE_UI_PARAMS(contrast, Contrast, DCTLUI_SLIDER_FLOAT, 0.8, 0.3, 2.0, 0.01)
@@ -35,10 +35,13 @@ DEFINE_UI_PARAMS(mix_amount, Look Amount, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 1.0, 0.
 DEFINE_UI_PARAMS(filmic_map, Filmic Log Mapping, DCTLUI_CHECK_BOX, 1)
 DEFINE_UI_PARAMS(stock, Film Stock, DCTLUI_COMBO_BOX, 17, {PORTRA160, PORTRA400, PORTRA800, GOLD200, EKTAR100, SUPERIA400, PRO400H, CINESTILL800T, VISION3_250D, VISION3_500T, VELVIA50, PROVIA100F, EKTACHROME100, KODACHROME64, TRIX400, HP5, TMAX400, SNONE}, {Kodak Portra 160, Kodak Portra 400, Kodak Portra 800, Kodak Gold 200, Kodak Ektar 100, Fuji Superia 400, Fuji Pro 400H, Cinestill 800T, Kodak Vision3 250D, Kodak Vision3 500T, Fuji Velvia 50, Fuji Provia 100F, Kodak Ektachrome E100, Kodak Kodachrome 64, Kodak Tri-X 400, Ilford HP5, Kodak T-Max 400, None - Bypass})
 DEFINE_UI_PARAMS(print_look, Print Look, DCTLUI_COMBO_BOX, 1, {PNONE, KODAK2383, KODAK2393, FUJI3513, BLEACHBYPASS, VINTAGE, TEALORANGE}, {None, Kodak 2383, Kodak 2393, Fuji 3513, Bleach Bypass, Vintage Fade, Teal and Orange})
-DEFINE_UI_PARAMS(input_cs, Input Color Space, DCTLUI_COMBO_BOX, 0, {REC709, REC709G24, LINEARIN, CINEON, DVINT, LOGC3, SLOG3, ACESCCT, SRGBIN}, {Rec.709, Rec.709 Gamma 2.4, Linear, Cineon Log, DaVinci Intermediate, ARRI LogC3, Sony S-Log3, ACEScct, sRGB})
-DEFINE_UI_PARAMS(input_gamut, Input Gamut, DCTLUI_COMBO_BOX, 0, {GAM_REC709, GAM_DWG, GAM_P3D65}, {Rec.709 - sRGB, DaVinci Wide Gamut, P3-D65})
+// CST konvansiyonu (Resolve/FLC ile ayni): "Color Space" = gamut,
+// "Gamma" = transfer egrisi. Display-referred kaynak icin dogru decode
+// Display 2.4'tur (BT.1886); Scene OETF kamera-encode kaynaklara ozeldir.
+DEFINE_UI_PARAMS(input_gamut, Input Color Space, DCTLUI_COMBO_BOX, 0, {GAM_REC709, GAM_DWG, GAM_P3D65}, {Rec.709 - sRGB, DaVinci Wide Gamut, P3-D65})
+DEFINE_UI_PARAMS(input_cs, Input Gamma, DCTLUI_COMBO_BOX, 0, {REC709D24, REC709OETF, SRGB22, LINEARIN, CINEON, DVINT, LOGC3, SLOG3, ACESCCT}, {Rec.709 (Display 2.4), Rec.709 Scene (OETF), sRGB (Display 2.2), Linear, Cineon Log, DaVinci Intermediate, ARRI LogC3, Sony S-Log3, ACEScct})
 DEFINE_UI_PARAMS(output_gamut, Output Color Space, DCTLUI_COMBO_BOX, 0, {OUT_REC709, OUT_DWG, OUT_P3D65}, {Rec.709, DaVinci Wide Gamut, P3-D65})
-DEFINE_UI_PARAMS(output_gamma, Output Gamma, DCTLUI_COMBO_BOX, 0, {OT_G24, OT_G26, OT_LINEAR, OT_DVINT}, {Gamma 2.4, Gamma 2.6, Linear, DaVinci Intermediate Log})
+DEFINE_UI_PARAMS(output_gamma, Output Gamma, DCTLUI_COMBO_BOX, 0, {OT_G24, OT_SRGB, OT_G26, OT_LINEAR, OT_DVINT}, {Gamma 2.4, sRGB (Display 2.2), Gamma 2.6, Linear, DaVinci Intermediate Log})
 DEFINE_UI_PARAMS(out_wp, Output White Point, DCTLUI_COMBO_BOX, 0, {WP_D65, WP_D60, WP_DCI}, {D65, D60 - ACES, DCI White})
 
 // ----------------------------------------------------------------------------
@@ -58,6 +61,13 @@ __DEVICE__ inline float srgb_to_lin(float x) {
     x = _fmaxf(0.0f, x);
     if (x <= 0.04045f) return x / 12.92f;
     return _powf((x + 0.055f) / 1.055f, 2.4f);
+}
+
+// linear -> sRGB (piecewise): sRGB / Display P3 teslimat encode'u
+__DEVICE__ inline float lin_to_srgb(float x) {
+    x = _fmaxf(0.0f, x);
+    if (x <= 0.0031308f) return x * 12.92f;
+    return 1.055f * _powf(x, 1.0f / 2.4f) - 0.055f;
 }
 
 __DEVICE__ inline float smoothstep_f(float a, float b, float x) {
@@ -180,7 +190,7 @@ __DEVICE__ inline float3 mul3(__CONSTANTREF__ float* M, float3 v) {
                        M[6] * v.x + M[7] * v.y + M[8] * v.z);
 }
 
-// Stok tablolari — combo index sirasiyla (PORTRA160=0 ... TMAX400=16)
+// Stok tablolari -- combo index sirasiyla (PORTRA160=0 ... TMAX400=16)
 __CONSTANT__ int STOCK_N = 17;
 __CONSTANT__ float ST_kR[17] = {0.165f,0.160f,0.162f,0.150f,0.180f,0.182f,0.186f,0.175f,0.180f,0.174f,0.180f,0.180f,0.184f,0.162f,0.180f,0.180f,0.180f};
 __CONSTANT__ float ST_kG[17] = {0.180f,0.180f,0.180f,0.175f,0.180f,0.168f,0.180f,0.185f,0.180f,0.180f,0.178f,0.180f,0.180f,0.180f,0.180f,0.180f,0.180f};
@@ -255,6 +265,9 @@ __DEVICE__ inline float3 encode_output(float3 c, int gamut, int gam, int wp) {
                            lin_to_dvint(_fmaxf(0.0f, l.y)),
                            lin_to_dvint(_fmaxf(0.0f, l.z)));
     }
+    if (gam == OT_SRGB) {
+        return make_float3(lin_to_srgb(l.x), lin_to_srgb(l.y), lin_to_srgb(l.z));
+    }
     float ig = (gam == OT_G26) ? (1.0f / 2.6f) : (1.0f / 2.4f);
     return make_float3(_powf(_fmaxf(0.0f, l.x), ig),
                        _powf(_fmaxf(0.0f, l.y), ig),
@@ -264,14 +277,18 @@ __DEVICE__ inline float3 encode_output(float3 c, int gamut, int gam, int wp) {
 // ----------------------------------------------------------------------------
 __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p_R, float p_G, float p_B) {
 
-    // Bypass: node nötr baslar, stok secilince manipulasyon baslar
+    // Bypass: node notr baslar, stok secilince manipulasyon baslar
     if (stock == SNONE) return make_float3(p_R, p_G, p_B);
 
     float3 sl = make_float3(p_R, p_G, p_B);
-    if (input_cs == REC709) {
-        sl = make_float3(rec709_to_lin(sl.x), rec709_to_lin(sl.y), rec709_to_lin(sl.z));
-    } else if (input_cs == REC709G24) {
+    if (input_cs == REC709D24) {
+        // Display-referred Rec.709 (BT.1886): 2.4 gamma monitorde gorulen sinyalin
+        // dogru decode'u. Display mid-gray dogrudan ~0.18 lineere oturur.
         sl = make_float3(rec709_g24_to_lin(sl.x), rec709_g24_to_lin(sl.y), rec709_g24_to_lin(sl.z));
+    } else if (input_cs == REC709OETF) {
+        // Scene OETF tersi (kamera-encode): golge toe'su lineer, efektif ~2.0 gamma.
+        // Display-referred kaynakta mid-gray'i 0.25'e kaydirir - bilerek secilmeli.
+        sl = make_float3(rec709_to_lin(sl.x), rec709_to_lin(sl.y), rec709_to_lin(sl.z));
     } else if (input_cs == CINEON) {
         sl = make_float3(cineon_to_lin(sl.x), cineon_to_lin(sl.y), cineon_to_lin(sl.z));
     } else if (input_cs == DVINT) {
@@ -282,7 +299,7 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
         sl = make_float3(slog3_to_lin(sl.x), slog3_to_lin(sl.y), slog3_to_lin(sl.z));
     } else if (input_cs == ACESCCT) {
         sl = make_float3(acescct_to_lin(sl.x), acescct_to_lin(sl.y), acescct_to_lin(sl.z));
-    } else if (input_cs == SRGBIN) {
+    } else if (input_cs == SRGB22) {
         sl = make_float3(srgb_to_lin(sl.x), srgb_to_lin(sl.y), srgb_to_lin(sl.z));
     }
     // Input gamut: linearize sonrasi primaries'i Rec.709 calisma uzayina tasi
@@ -322,7 +339,7 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
 
     float3 orig = make_float3(p_R, p_G, p_B);
     // Highlight Recovery ayrica softclip dizini yukseltir ve bleach
-    // duzlestirmesini azaltir — ust bolgede gercek ayrim geri gelir.
+    // duzlestirmesini azaltir -- ust bolgede gercek ayrim geri gelir.
     const float knee = lerpf(0.82f, 0.97f, highlight_recovery);
     const float hbScale = 1.0f - 0.4f * highlight_recovery;
 
