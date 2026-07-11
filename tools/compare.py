@@ -85,6 +85,15 @@ def lin_to_srgb(x: float) -> float:
     return 1.055 * x ** (1.0 / 2.4) - 0.055
 
 
+def disp_to_scene(D: float) -> float:
+    # BT.2087 ters OOTF: display-linear -> scene-linear
+    return rec709_to_lin(max(0.0, D) ** (1.0 / 2.4))
+
+
+# %18 display luma -> modelin 0.18 sahne grisi: 0.18 / disp_to_scene(0.18)
+IN_SCENE_ANCHOR = 0.72134
+
+
 def encode_output(c: np.ndarray, gamut: str, gam: str, wp: str) -> np.ndarray:
     if gamut == "REC709" and gam == "G24" and wp == "D65":
         return c.copy()
@@ -334,11 +343,13 @@ def transform(
 ) -> np.ndarray:
     orig = rgb.copy()
     if input_cs == "SRGB22":
-        sl = np.array([srgb_to_lin(rgb[0]), srgb_to_lin(rgb[1]), srgb_to_lin(rgb[2])])
+        # sRGB EOTF -> BT.2087 ters OOTF -> sahne-lineer + anchor
+        sl = np.array([disp_to_scene(srgb_to_lin(rgb[i])) * IN_SCENE_ANCHOR for i in range(3)])
     elif input_cs == "REC709OETF":
+        # Ham OETF tersi (kamera-native sahne-encode), OOTF/anchor yok
         sl = np.array([rec709_to_lin(rgb[0]), rec709_to_lin(rgb[1]), rec709_to_lin(rgb[2])])
-    else:  # REC709D24 (display-referred BT.1886, varsayilan)
-        sl = np.maximum(0.0, rgb) ** 2.4
+    else:  # REC709D24: EOTF 2.4 + ters OOTF = OETF tersi; + anchor
+        sl = np.array([rec709_to_lin(rgb[i]) * IN_SCENE_ANCHOR for i in range(3)])
 
     if input_gamut == "DWG":
         sl = M_DWG_TO_709 @ sl
@@ -346,6 +357,7 @@ def transform(
         sl = M_P3_TO_709 @ sl
 
     ev = 2.0 ** exposure
+    inW = IN_SCENE_ANCHOR if input_cs in ("REC709D24", "SRGB22") else 1.0
     sl = np.maximum(0.0, sl * ev)
 
     rG = 1.0 + temp * 0.20 + tint * 0.10
@@ -373,7 +385,7 @@ def transform(
         E = float(np.dot(lin, bwW))
         v = naka(E, kR, nR)
         if highlight_recovery > 0.0:
-            Ew = (lin_to_cineon(ev) ** 2.4 if filmic_map else ev) + shadow_detail * 0.010
+            Ew = (lin_to_cineon(inW * ev) ** 2.4 if filmic_map else inW * ev) + shadow_detail * 0.010
             wV = naka(Ew, kR, nR)
             v *= lerpf(1.0, 1.0 / max(wV, 0.5), highlight_recovery * smoothstep_f(0.55, 0.95, v))
         v = shadow_lift_v(v, shadow_detail, 1.0 - smoothstep_f(0.0, 0.45, v))
@@ -398,7 +410,7 @@ def transform(
 
     c = np.array([naka(lin[0], kR, nR), naka(lin[1], kG, nG), naka(lin[2], kB, nB)])
     if highlight_recovery > 0.0:
-        Ew = (lin_to_cineon(ev) ** 2.4 if filmic_map else ev) + shadow_detail * 0.010
+        Ew = (lin_to_cineon(inW * ev) ** 2.4 if filmic_map else inW * ev) + shadow_detail * 0.010
         ws = np.array([naka(Ew, kR, nR), naka(Ew, kG, nG), naka(Ew, kB, nB)])
         for i in range(3):
             c[i] *= lerpf(1.0, 1.0 / max(ws[i], 0.5), highlight_recovery * smoothstep_f(0.55, 0.95, c[i]))
@@ -522,7 +534,7 @@ def cmd_record(only: str | None) -> None:
     else:
         data = {
             "meta": {
-                "version": "1.3.0",
+                "version": "1.4.0",
                 "input_cs": "REC709D24",
                 "legacy_bw_print": LEGACY_BW_PRINT,
                 "recorded_at": datetime.now(timezone.utc).isoformat(),

@@ -111,16 +111,23 @@ their luminance equivalents.
 The film math expects **scene-linear** light where mid-gray ≈ 0.18. The selected input
 gamma is linearized accordingly:
 
-- **Rec.709 (Display 2.4)** — the default — decodes with pure 2.4 gamma (BT.1886),
-  i.e. exactly what a Rec.709 image graded on a 2.4-gamma display *is*. Display
-  mid-gray lands directly on 0.18 linear, which is where the film model is tuned.
-- **Rec.709 Scene (OETF)** uses the Rec.709 **OETF inverse** (piecewise camera
-  encoding, effective gamma ≈ 2.0 with a linear toe). Use it only for genuinely
-  scene-encoded material: on display-referred footage it lifts mid-gray to ≈ 0.25
-  and visibly reduces contrast.
-- **sRGB (Display 2.2)** uses the sRGB piecewise EOTF (effective ≈ 2.2) — JPEG,
-  stills, web sources. The effective-gamma ordering is the real-world one:
-  Scene OETF (~2.0) < sRGB (2.2) < Display 2.4.
+The film model is **scene-referred**: the response curve itself performs the
+scene→display mapping (the OOTF). Display-referred inputs must therefore be
+converted *back* to scene light first — feeding the model display-linear would
+apply the OOTF twice and crush the image into excessive contrast.
+
+- **Rec.709 (Display 2.4)** — the default — treats the input as a graded,
+  display-referred Rec.709 image: BT.1886 EOTF (2.4) to display-linear, then
+  the **BT.2087 inverse OOTF** to scene-linear (the two steps algebraically
+  reduce to the Rec.709 OETF inverse), plus a fixed anchor (×0.721) that maps
+  18% display luminance onto the model's 0.18 scene mid-gray.
+- **Rec.709 Scene (OETF)** — the raw OETF inverse with no OOTF or anchor: for
+  camera-native scene-encoded video (gray card at code ≈ 0.41). On graded
+  display-referred footage it simply renders ≈ 0.47 stop brighter than the
+  default.
+- **sRGB (Display 2.2)** — sRGB piecewise EOTF to display-linear, then the same
+  inverse OOTF + anchor. At the EOTF stage the real-world ordering holds:
+  sRGB (2.2) < Rec.709 (2.4).
 - **Cineon Log** uses the standard Kodak transfer (gamma 0.6, ref-black 95,
   ref-white 685).
 - **DaVinci Intermediate** uses the official BMD whitepaper constants — the natural
@@ -346,7 +353,7 @@ more exposure or contrast trimming than a Rec.709 source.
 | Timeline / footage | Input Gamma | Filmic Log Mapping | Notes |
 |---|---|---|---|
 | Standard Rec.709 (graded on a 2.4 display) | Rec.709 (Display 2.4) | ON (default) | Intended tuning path |
-| Scene-encoded Rec.709 (camera OETF) | Rec.709 Scene (OETF) | ON | Lifts mid-gray to ≈ 0.25 on display-referred footage — pick deliberately |
+| Scene-encoded Rec.709 (camera OETF) | Rec.709 Scene (OETF) | ON | Camera-native video, gray at code ≈ 0.41; ≈ 0.47 stop brighter on graded footage |
 | DaVinci Wide Gamut | DaVinci Intermediate | ON | DWG pipeline |
 | ACES | ACEScct | ON | Wider DR — trim exposure/contrast as needed |
 | ARRI / Sony log | LogC3 / S-Log3 | ON | Same working space; trim as needed |

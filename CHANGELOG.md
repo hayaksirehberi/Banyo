@@ -2,6 +2,24 @@
 
 All notable changes to Banyo are documented here.
 
+## [1.5.1] — 2026-07-11
+
+### Fixed
+- **v1.4.0 contrast regression: display-referred inputs are now scene-referred
+  via the BT.2087 inverse OOTF.** The film model expects scene-linear light and
+  applies the scene→display contrast (OOTF) itself; v1.4.0's pure 2.4 decode
+  fed it *display-linear*, applying the OOTF twice — shadows landed ~2× darker
+  and everything looked drastically over-contrasty. Display inputs now decode
+  EOTF → inverse OOTF → a fixed ×0.7213 anchor that maps 18% display luminance
+  onto the model's 0.18 scene gray. For Rec.709 the chain algebraically reduces
+  to the OETF inverse × 0.7213, restoring the proven v1.3 tonality (within
+  ~0.008 across the range) while keeping v1.4's honest EOTF naming, correct
+  sRGB ordering, sRGB output, and Exposure 0.0 default. Highlight Recovery's
+  white reference follows the same anchor.
+- "Rec.709 Scene (OETF)" is now documented as the camera-native scene-encoded
+  option (gray at code ≈ 0.41), ≈ 0.47 stop brighter than the default on graded
+  footage.
+
 ## [1.5.0] — 2026-07-11
 
 ### Added

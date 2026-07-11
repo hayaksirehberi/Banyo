@@ -8,7 +8,7 @@
 //  Linear / Cineon / DaVinci Intermediate / ARRI LogC3 / Sony S-Log3 / ACEScct.
 //
 //  (c) Banyo  -  ucretsiz / free
-//  Version: 1.5.0
+//  Version: 1.5.1
 // ============================================================================
 
 // UI notu: Resolve paneli tipe gore gruplar (once slider'lar tanim sirasiyla,
@@ -70,6 +70,15 @@ __DEVICE__ inline float lin_to_srgb(float x) {
     if (x <= 0.0031308f) return x * 12.92f;
     return 1.055f * _powf(x, 1.0f / 2.4f) - 0.055f;
 }
+
+// BT.2087 ters OOTF: display-linear -> scene-linear. Film modeli sahne-lineer
+// bekler ve OOTF'u (sahne->ekran kontrasti) kendi icinde uygular; display-lineer
+// beslemek OOTF'u iki kez uygular (asiri kontrast). S = OETF^-1(D^(1/2.4)).
+__DEVICE__ inline float disp_to_scene(float D) {
+    return rec709_to_lin(_powf(_fmaxf(0.0f, D), 1.0f / 2.4f));
+}
+// %18 display luma -> modelin 0.18 sahne grisi: 0.18 / disp_to_scene(0.18)
+__CONSTANT__ float IN_SCENE_ANCHOR = 0.72134f;
 
 __DEVICE__ inline float smoothstep_f(float a, float b, float x) {
     float t = clampf01((x - a) / _fmaxf(1e-6f, (b - a)));
@@ -283,12 +292,16 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
 
     float3 sl = make_float3(p_R, p_G, p_B);
     if (input_cs == REC709D24) {
-        // Display-referred Rec.709 (BT.1886): 2.4 gamma monitorde gorulen sinyalin
-        // dogru decode'u. Display mid-gray dogrudan ~0.18 lineere oturur.
-        sl = make_float3(rec709_g24_to_lin(sl.x), rec709_g24_to_lin(sl.y), rec709_g24_to_lin(sl.z));
+        // Display-referred Rec.709: EOTF 2.4 + BT.2087 ters OOTF, cebirsel olarak
+        // OETF tersine sadelesir (OETF^-1((V^2.4)^(1/2.4)) = OETF^-1(V)).
+        // Anchor %18 display lumayi 0.18 sahne grisine oturtur.
+        sl = make_float3(rec709_to_lin(sl.x) * IN_SCENE_ANCHOR,
+                         rec709_to_lin(sl.y) * IN_SCENE_ANCHOR,
+                         rec709_to_lin(sl.z) * IN_SCENE_ANCHOR);
     } else if (input_cs == REC709OETF) {
-        // Scene OETF tersi (kamera-encode): golge toe'su lineer, efektif ~2.0 gamma.
-        // Display-referred kaynakta mid-gray'i 0.25'e kaydirir - bilerek secilmeli.
+        // Ham OETF tersi, OOTF/anchor yok: kamera-native sahne-encode video
+        // (gri kart ~0.41 kodda). Grade edilmis display goruntude default'tan
+        // ~0.47 stop parlak durur.
         sl = make_float3(rec709_to_lin(sl.x), rec709_to_lin(sl.y), rec709_to_lin(sl.z));
     } else if (input_cs == CINEON) {
         sl = make_float3(cineon_to_lin(sl.x), cineon_to_lin(sl.y), cineon_to_lin(sl.z));
@@ -301,12 +314,19 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
     } else if (input_cs == ACESCCT) {
         sl = make_float3(acescct_to_lin(sl.x), acescct_to_lin(sl.y), acescct_to_lin(sl.z));
     } else if (input_cs == SRGB22) {
-        sl = make_float3(srgb_to_lin(sl.x), srgb_to_lin(sl.y), srgb_to_lin(sl.z));
+        // sRGB EOTF (display-linear) -> BT.2087 ters OOTF -> sahne-lineer.
+        // EOTF katinda gercek dunya sirasi korunur: sRGB 2.2 < Rec.709 2.4.
+        sl = make_float3(disp_to_scene(srgb_to_lin(sl.x)) * IN_SCENE_ANCHOR,
+                         disp_to_scene(srgb_to_lin(sl.y)) * IN_SCENE_ANCHOR,
+                         disp_to_scene(srgb_to_lin(sl.z)) * IN_SCENE_ANCHOR);
     }
     // Input gamut: linearize sonrasi primaries'i Rec.709 calisma uzayina tasi
     if (input_gamut == GAM_DWG) sl = mul3(M_DWG_TO_709, sl);
     else if (input_gamut == GAM_P3D65) sl = mul3(M_P3_TO_709, sl);
     float ev = _powf(2.0f, exposure);
+    // Highlight Recovery beyaz referansi: display girislerde giris beyazi (1.0)
+    // sahneye anchor'lanmis olarak gelir; referans ayni olcegi izlemeli.
+    float inW = (input_cs == REC709D24 || input_cs == SRGB22) ? IN_SCENE_ANCHOR : 1.0f;
     sl = make_float3(_fmaxf(0.0f, sl.x * ev), _fmaxf(0.0f, sl.y * ev), _fmaxf(0.0f, sl.z * ev));
 
     float rG = 1.0f + temp * 0.20f + tint * 0.10f;
@@ -356,7 +376,7 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
         float E = lin.x * bwW.x + lin.y * bwW.y + lin.z * bwW.z;
         float v = naka(E, kR, nR);
         if (highlight_recovery > 0.0f) {
-            float Ew = filmic_map ? _powf(lin_to_cineon(ev), 2.4f) : ev;
+            float Ew = filmic_map ? _powf(lin_to_cineon(inW * ev), 2.4f) : (inW * ev);
             Ew += shadow_detail * 0.010f;
             float wV = naka(Ew, kR, nR);
             v *= lerpf(1.0f, 1.0f / _fmaxf(wV, 0.5f), highlight_recovery * smoothstep_f(0.55f, 0.95f, v));
@@ -390,7 +410,7 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
     // Display beyazi (1.0) zincirden gecince naka'da ~0.85'e duser; ustu asimptotik
     // sikisir. Recovery, ust bolgeyi bu beyaz referansina gore normalize eder.
     if (highlight_recovery > 0.0f) {
-        float Ew = filmic_map ? _powf(lin_to_cineon(ev), 2.4f) : ev;
+        float Ew = filmic_map ? _powf(lin_to_cineon(inW * ev), 2.4f) : (inW * ev);
         Ew += shadow_detail * 0.010f;
         float wR = naka(Ew, kR, nR), wG = naka(Ew, kG, nG), wB = naka(Ew, kB, nB);
         c.x *= lerpf(1.0f, 1.0f / _fmaxf(wR, 0.5f), highlight_recovery * smoothstep_f(0.55f, 0.95f, c.x));
