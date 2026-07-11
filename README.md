@@ -290,7 +290,7 @@ selectors (Resolve always renders combo boxes last).
 | Chroma Rolloff | 0.0 | 0–1 | Gamut compression of saturated pixels |
 | Print Strength | 0.8 | 0–1 | Blend of the print stage |
 | Print Shadow Preserve | 0.0 | 0–0.35 | Luma position below which the print stage is bypassed — keeps graded blacks black |
-| Print Shadow Falloff | 0.10 | 0.01–0.5 | Softness of the preserve mask edge |
+| Print Shadow Falloff | 0.15 | 0.01–0.5 | Softness of the preserve mask edge (quintic smootherstep) |
 | Lift | 0 | −0.5…0.5 | Master shadows (final trim) |
 | Gamma | 1.0 | 0.2…3 | Master mids (final trim) |
 | Gain | 1.0 | 0–2 | Master highlights / second exposure |

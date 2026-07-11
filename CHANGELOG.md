@@ -2,6 +2,26 @@
 
 All notable changes to Banyo are documented here.
 
+## [1.5.2] — 2026-07-12
+
+Print Shadow Preserve refinements, from Koray Civan's feedback.
+
+### Fixed
+- **Print Shadow Preserve no longer shows a hard transition edge.** The preserve
+  mask now uses a quintic **smootherstep** (C2-continuous — first and second
+  derivative vanish at the edges) instead of the cubic smoothstep, removing the
+  visible boundary "line" where the split-tone print faded in. Applied on both
+  the color and B&W paths.
+- **Colors breaking in the preserve transition band are eased.** When Print
+  Shadow Preserve is active, the chroma roll-off is automatically strengthened
+  (`chroma + preserve × 0.6`), pulling back the over-saturated split-tone pixels
+  that were clipping at the fade edge.
+- Default **Print Shadow Falloff** raised 0.10 → 0.15 for a smoother edge out of
+  the box.
+
+These changes only engage when Print Shadow Preserve > 0, so the default look and
+the golden grid are unchanged.
+
 ## [1.5.1] — 2026-07-11
 
 ### Fixed

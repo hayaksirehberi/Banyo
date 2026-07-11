@@ -8,7 +8,7 @@
 //  Linear / Cineon / DaVinci Intermediate / ARRI LogC3 / Sony S-Log3 / ACEScct.
 //
 //  (c) Banyo  -  ucretsiz / free
-//  Version: 1.5.1
+//  Version: 1.5.2
 // ============================================================================
 
 // UI notu: Resolve paneli tipe gore gruplar (once slider'lar tanim sirasiyla,
@@ -28,7 +28,7 @@ DEFINE_UI_PARAMS(highlight_recovery, Highlight Recovery, DCTLUI_SLIDER_FLOAT, 0.
 DEFINE_UI_PARAMS(chroma_protect, Chroma Rolloff, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 1.0, 0.01)
 DEFINE_UI_PARAMS(print_strength, Print Strength, DCTLUI_SLIDER_FLOAT, 0.8, 0.0, 1.0, 0.01)
 DEFINE_UI_PARAMS(print_shadow_preserve, Print Shadow Preserve, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 0.35, 0.001)
-DEFINE_UI_PARAMS(print_shadow_falloff, Print Shadow Falloff, DCTLUI_SLIDER_FLOAT, 0.10, 0.01, 0.50, 0.01)
+DEFINE_UI_PARAMS(print_shadow_falloff, Print Shadow Falloff, DCTLUI_SLIDER_FLOAT, 0.15, 0.01, 0.50, 0.01)
 DEFINE_UI_PARAMS(lift, Lift, DCTLUI_SLIDER_FLOAT, 0.0, -0.5, 0.5, 0.001)
 DEFINE_UI_PARAMS(gamma, Gamma, DCTLUI_SLIDER_FLOAT, 1.0, 0.2, 3.0, 0.01)
 DEFINE_UI_PARAMS(gain, Gain, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 2.0, 0.01)
@@ -83,6 +83,13 @@ __CONSTANT__ float IN_SCENE_ANCHOR = 0.72134f;
 __DEVICE__ inline float smoothstep_f(float a, float b, float x) {
     float t = clampf01((x - a) / _fmaxf(1e-6f, (b - a)));
     return t * t * (3.0f - 2.0f * t);
+}
+// Quintic smootherstep: C2-surekli (birinci VE ikinci turevi kenarlarda 0).
+// Print shadow-preserve maskesinde kullanilir: cubic smoothstep'in kenarinda
+// kalan gorunur gecis "cizgisini" kaldirir.
+__DEVICE__ inline float smootherstep_f(float a, float b, float x) {
+    float t = clampf01((x - a) / _fmaxf(1e-6f, (b - a)));
+    return t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f);
 }
 __DEVICE__ inline float naka(float E, float k, float n) {
     float en = _powf(_fmaxf(E, 0.0f), n);
@@ -389,9 +396,9 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
             float vpre = v;
             float3 bw = apply_print(make_float3(v, v, v), print_look, print_strength);
             v = bw.x;
-            // print'ten muaf golge bolgesi (pozisyon + falloff)
+            // print'ten muaf golge bolgesi (pozisyon + falloff), smootherstep maske
             if (print_shadow_preserve > 0.0f) {
-                float keep = 1.0f - smoothstep_f(print_shadow_preserve, print_shadow_preserve + print_shadow_falloff, vpre);
+                float keep = 1.0f - smootherstep_f(print_shadow_preserve, print_shadow_preserve + print_shadow_falloff, vpre);
                 v = lerpf(v, vpre, keep);
             }
         }
@@ -451,13 +458,18 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
 
     float3 cpre = c;
     c = apply_print(c, print_look, print_strength);
-    // print'ten muaf golge bolgesi: grade'de oturtulan siyahlari print kaldirmasin
+    // print'ten muaf golge bolgesi: grade'de oturtulan siyahlari print kaldirmasin.
+    // Maske smootherstep (quintic) -> gecis "cizgisi" gorunmez; split-tone'un
+    // yarim-uygulandigi bantta renk kirilmasi de yumusar.
+    float chroma_amt = chroma_protect;
     if (print_shadow_preserve > 0.0f) {
-        float keep = 1.0f - smoothstep_f(print_shadow_preserve, print_shadow_preserve + print_shadow_falloff, luma709(cpre));
+        float keep = 1.0f - smootherstep_f(print_shadow_preserve, print_shadow_preserve + print_shadow_falloff, luma709(cpre));
         c = make_float3(lerpf(c.x, cpre.x, keep), lerpf(c.y, cpre.y, keep), lerpf(c.z, cpre.z, keep));
+        // Preserve gecis bandinda renkler kirilabiliyor: rolloff'u hafifce guclendir.
+        chroma_amt = _fminf(1.0f, chroma_protect + print_shadow_preserve * 0.6f);
     }
 
-    c = chroma_rolloff(c, chroma_protect);
+    c = chroma_rolloff(c, chroma_amt);
 
     // --- son trim: Lift / Gamma / Gain (print'ten sonra, en altta) ---
     c = make_float3(lgg(c.x, lift, gamma, gain), lgg(c.y, lift, gamma, gain), lgg(c.z, lift, gamma, gain));

@@ -147,6 +147,11 @@ def smoothstep_f(a: float, b: float, x: float) -> float:
     return t * t * (3.0 - 2.0 * t)
 
 
+def smootherstep_f(a: float, b: float, x: float) -> float:
+    t = clampf01((x - a) / max(1e-6, b - a))
+    return t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+
+
 def naka(E: float, k: float, n: float) -> float:
     en = max(E, 0.0) ** n
     kn = max(k, 1e-6) ** n
@@ -334,7 +339,7 @@ def transform(
     density: float = 0.0,
     neutral_balance: float = 1.0,
     print_shadow_preserve: float = 0.0,
-    print_shadow_falloff: float = 0.10,
+    print_shadow_falloff: float = 0.15,
     input_gamut: str = "REC709",
     output_gamut: str = "REC709",
     output_gamma: str = "G24",
@@ -399,7 +404,7 @@ def transform(
                 bw = apply_print(np.array([v, v, v]), print_look, print_strength)
                 v = bw[0]
             if print_shadow_preserve > 0.0:
-                keep = 1.0 - smoothstep_f(print_shadow_preserve, print_shadow_preserve + print_shadow_falloff, vpre)
+                keep = 1.0 - smootherstep_f(print_shadow_preserve, print_shadow_preserve + print_shadow_falloff, vpre)
                 v = lerpf(v, vpre, keep)
         hb = clampf01(smoothstep_f(0.38, 0.95, v) * bleach * highlight_bleach * hbScale)
         v = lerpf(v, 1.0, hb)
@@ -435,10 +440,12 @@ def transform(
 
     cpre = c.copy()
     c = apply_print(c, print_look, print_strength)
+    chroma_amt = chroma_protect
     if print_shadow_preserve > 0.0:
-        keep = 1.0 - smoothstep_f(print_shadow_preserve, print_shadow_preserve + print_shadow_falloff, luma709(cpre))
+        keep = 1.0 - smootherstep_f(print_shadow_preserve, print_shadow_preserve + print_shadow_falloff, luma709(cpre))
         c = np.array([lerpf(c[i], cpre[i], keep) for i in range(3)])
-    c = chroma_rolloff(c, chroma_protect)
+        chroma_amt = min(1.0, chroma_protect + print_shadow_preserve * 0.6)
+    c = chroma_rolloff(c, chroma_amt)
     c = np.array([lgg(c[i], lift, gamma, gain) for i in range(3)])
     c = np.array([soft_shoulder(c[i], knee) for i in range(3)])
     c = np.clip(c, 0.0, 1.0)
