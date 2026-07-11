@@ -375,7 +375,6 @@ python3 tools/compare.py --check    # compare against tools/golden/golden.json
 ```
 
 Golden scope: Rec.709 input, 50 vectors × 17 stocks × 7 prints × Filmic ON/OFF.
-See [`GELISIM_PLANI.md`](GELISIM_PLANI.md) for the full roadmap.
 
 ## Limitations & honesty
 
