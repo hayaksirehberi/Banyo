@@ -392,6 +392,8 @@ required, but a credit or a tag is always appreciated. 🙏
 
 Created and designed by **Mustafa Ekinci** ([@hayaksirehberi](https://github.com/hayaksirehberi)).
 
+Colorist consultation and look development feedback by **Koray Civan**.
+
 ---
 
 *Banyo — develop your footage.* 🛁 · `#banyofilm`
