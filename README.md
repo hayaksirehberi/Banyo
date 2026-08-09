@@ -46,7 +46,7 @@ dependencies. Everything is closed-form math evaluated per pixel, which means:
 - The look reacts correctly to exposure and white balance instead of breaking.
 - Highlights roll off smoothly rather than hard-clipping.
 - It is resolution- and bit-depth-independent.
-- It is fully inspectable and hackable (it's ~270 lines of readable DCTL).
+- It is fully inspectable (~890 lines of DCTL, half of them generated tables).
 
 ## Design philosophy
 
@@ -82,17 +82,17 @@ Pixels flow top-to-bottom. Stages in *italics* are user-defaulted to neutral/off
    1.  Input transform        → scene-linear   (Rec.709 Display 2.4 / Scene OETF / sRGB / Linear / Cineon / DaVinci Int. / LogC3 / S-Log3 / ACEScct)
    2.  Exposure               → ×2^EV          (linear)
    3.  Temperature / Tint     → RGB gains      (linear, camera-WB style)
-   4.  Filmic Log Mapping     → Cineon-distributed working space (default ON)
-   5.  Shadow-detail flare    → small toe lift before the response curve
+   4.  Shadow-detail flare    → optical flare in linear, before the film, then re-metered
         │
-   6.  Negative response      → per-channel Naka–Rushton  (the characteristic curve)
-   7.  Shadow detail (expand) → luma-masked toe expansion, pre-fog
-   8.  Base fog               → per-channel black lift / tint
-   9.  Contrast (pivoted)     → S-curve about a movable pivot
-  10.  Saturation             → luma-preserving, per-stock base × user
-  11.  Highlight bleach       → desaturate + lift highlights toward warm white
+   5.  [S] spectral matrix    → scene light → per-layer exposure (measured)
+   6.  DIR coupling           → inter-layer inhibition, in log exposure
+   7.  Characteristic curve   → the stock's own measured H&D curve, per layer
+   8.  [T] density matrix     → layer density → printing / viewing density (measured)
         │
-  12.  Print emulation        → contrast / midtone sat / split-tone / highlight desat (default: Kodak 2383)
+   9.  Print stage            → Endura paper curve + printer lights + channel-gamma balance
+  10.  Highlight recovery*    → burn: added print density just above paper white
+  11.  Highlight bleach       → removes dye from the print, highlights only
+  12.  Print Look             → print-film character (default: Kodak 2383)
   13.  Chroma roll-off*       → gamut-safe compression of the most saturated pixels
   14.  Lift / Gamma / Gain    → final master trim
   15.  Soft-clip shoulder     → per-channel highlight knee → clamp [0,1]
@@ -147,58 +147,149 @@ filter, so they interact naturally with the downstream film curves instead of be
 cosmetic post-tint. The gains are **luma-normalized** (Rec.709 weights), so shifting
 temperature changes color balance without shifting exposure.
 
-### 4. Filmic Log Mapping (default ON)
-The working signal is remapped into a Cineon-log-distributed space
-(`(Cineon(linear))^2.4`) before the response curve. Film density responds to *log*
-exposure, and the per-stock parameters are tuned in this working space — so this is
-the intended default. Turning it **off** feeds the response curve raw linear light:
-a much more contrasty, harder rendering with stronger per-stock separation. Treat
-OFF as an advanced / creative mode, not the neutral one.
+### 4. Filmic Log Mapping — removed in 2.0.0
 
-### 6. Negative response — Naka–Rushton
-Each channel passes through the **Naka–Rushton / Michaelis–Menten** function:
+There used to be a **Filmic Log Mapping** checkbox here. It is gone, and nothing
+replaced it, because the stage it switched no longer exists.
 
-```
-response(E) = E^n / (E^n + k^n)
-```
+It existed to put the signal into a Cineon-distributed working space before a
+Naka–Rushton response curve, because that curve is not a film curve and needed
+the right distribution to behave like one. 2.0.0 does not approximate the
+response: it evaluates each stock's measured characteristic curve, which is
+defined against **log exposure by construction**. There is no working space left
+to choose, and no "off" position that would mean anything.
 
-This is the same saturating response used to model photoreceptors and film density. It
-maps `[0, ∞)` into `[0, 1)` with a natural toe and a highlight shoulder, **for free**.
+If you used OFF as a creative, harder-contrast look, the equivalent now is
+**Contrast** above its 0.80 default — that is the development-gamma multiplier
+and it is the control that stage was really standing in for.
 
-- `k` is the half-saturation point — effectively where that channel hits mid-gray, so
-  per-channel `k` sets the **color balance**.
-- `n` is the slope/contrast. Per-channel `n` differences produce the
-  **exposure-dependent crossover** that reads as "film."
+### 4. Shadow Detail — flare, then re-metering
 
-### 7. Shadow detail
-Two complementary toe controls keep shadow separation that the steep response curve
-(slope → 0 near black for `n ≈ 2`) would otherwise compress:
+Stray light lands on the film, not on a curve afterwards, so this is added in
+linear before the emulsion. Its full-travel amount is measured rather than
+chosen: the median scene-linear exposure at which the seventeen stocks' own H&D
+curves leave their toe and reach the straight line — 0.0216, i.e. 3.0% of
+diffuse white. That is exactly what pre-flashing is for, giving the deepest
+shadow enough exposure to sit on the straight part of the stock's own curve.
 
-- a **pre-curve optical flare** (up to `+0.010` linear) that lifts deep shadows out
-  of the response curve's dead zone *before* it is applied — negligible at mid-gray;
-- a **luma-masked toe expansion** applied to the response output **before base fog**.
+Flare on its own also lifts mid grey, by 9–10/255 across the slider, which is
+not what a control called Shadow Detail promises. So the exposure is re-metered
+afterwards — what anyone who pre-flashes does to the printer, and the same
+normalisation the engine already applies for printer lights, channel-gamma
+balance and white balance. Mid grey then holds at exactly 0.00/255 on all
+seventeen stocks and the effect stays in the shadows (centre of mass −1.5 to
+−1.9 stops); the cost is a slight 3.5–6.7/255 drop 1.5 stops up.
 
-The ordering is the point: expansion before fog widens *real image differences*,
-whereas expansion after fog would merely raise the fog pedestal — producing the
-classic "high but crushed" shadow band on a parade scope. On a parade you can watch
-the crushed band spread back out *without* the black floor rising.
+Before 2.0.0 this scale was 0.0025, which had no source and no effect: the
+slider's **entire** travel was worth 0.87–1.38/255, below one code value on
+every stock. It is 6.8–14.1/255 now. The default moved from 0.4 to 0.0 for the
+same reason — the old default was indistinguishable from off, so starting at off
+is what keeps the shipped rendering where it was.
 
-### 8–9. Base fog & pivoted contrast
-A small per-channel **black lift** (`c = fog + (1−fog)·c`) sets the film-base density
-and its subtle color. Contrast is then an S-curve anchored at a **movable pivot**:
+### 5–8. The film itself — measured, not approximated
 
-```
-contrast(x) = P·(x/P)^c                  for x < P
-            = 1 − (1−P)·((1−x)/(1−P))^c  for x ≥ P
-```
+This is what changed in 2.0.0. Up to 1.5.2 the negative was a Naka–Rushton
+saturating function with hand-tuned per-channel constants. It is now the stock's
+own published behaviour, in four steps:
 
-so you can decide whether contrast hinges around the shadows, mids, or highlights.
+1. **[S] — spectral sensitivity.** A 3×3 matrix taking scene Rec.709 light to the
+   exposure each emulsion layer actually receives, computed from the sheet's
+   spectral-sensitivity curves through ISO 5-3 Status A/M weightings. Rows sum to
+   1, so a neutral lands on the same point of every layer's curve.
+2. **DIR coupling.** Development-inhibitor release between layers, applied in log
+   exposure with a fixed mid-grey anchor and a zero-row-sum diffusion matrix —
+   the placement US 8,654,192 specifies. A layer that develops harder inhibits
+   its neighbours, which is what purifies colour. The **magnitude** is the one
+   thing here that is not measured: neutral-exposure H&D curves cannot separate
+   interimage from ordinary gamma, so it is a slider, defaulting to 0.20.
+3. **The characteristic curve.** Each layer's own H&D curve, fitted from the
+   datasheet. Worst per-channel RMSE across all 17 stocks: 0.0145 D.
+4. **[T] — dye density.** A 3×3 matrix taking layer density to printing or
+   viewing density, computed from the sheet's spectral-dye-density curves through
+   the same ISO 5-3 weightings.
 
-### 10–11. Saturation & highlight bleach
-Saturation is luminance-preserving (`luma + (c−luma)·s`) using a per-stock base scaled
-by the user value. The **highlight bleach** desaturates and lifts bright pixels toward
-a warm paper white via a smooth luminance mask — the photochemical "blow toward white"
-that digital sensors lack.
+Because the layer curves have genuinely different slopes and cross at genuinely
+different exposures, the exposure-dependent colour crossover is no longer
+something the model imitates — it falls out of the measurement.
+
+### 9. The print stage
+
+Negatives are printed, not scanned-and-curved. The paper is Kodak Endura's
+published characteristic curve (E-4021), fitted to the same six-parameter model
+as the films (RMSE 0.0042 D, Dmax 2.583, steepest slope 3.084). **Contrast** is
+the development-gamma multiplier and **Contrast Pivot** is the tone it turns
+about — the two things a lab actually has.
+
+The pivot is a real pivot: on its own it does nothing at all (measured:
+0.0001/255 across its whole travel at the default contrast), and it only shows
+once Contrast moves, by choosing which tone stays put while the rest fans out.
+It used to be a plain printer-exposure offset instead, which moved the picture
+by 167.7/255 at the default contrast — and darkened negatives while brightening
+transparencies. Both are fixed, and the behaviour harness holds it to that.
+
+Two corrections ride along:
+
+- **Printer lights** (Neutral Balance) — the per-channel printer exposure that
+  makes a neutral print neutral, computed from each stock's own mid-grey
+  densities. At 0 you get the raw stock cast, orange mask and all.
+- **Channel-gamma balance** — an ECN-2 negative is not gamma-matched on its own;
+  it expects a print film whose channel gammas undo the mismatch. Printed on
+  single-gamma paper, Vision3 500T's skin tone rotated 55° across ±3 stops.
+  Balanced from the stock's own measured channel gammas, that drops to 28°.
+  Negatives only; a transparency has no print stage.
+
+**Print Strength** blends between this print and a straight scan of the negative,
+referenced to the same printer lights.
+
+### 10. Highlight Recovery — burning
+
+What the paper does to a highlight is squeeze it against paper white: three
+stops of scene light land in about 22 code values. Recovery gives that gradient
+back by **adding printed density** just above the paper base — the pixels nearest
+white stay where they are, the ones below them get their separation back.
+
+It is not extra printer exposure gated on the resulting print value, which is
+what it used to be. That is a feedback loop: the gate watches the output and the
+output depends on the gate, and past a certain strength the tone order folds —
+measured on Portra 400 at full strength, +1.75 stops printed *darker* than +1.00
+(90 against 172 / 255). The amount is a bump in print density instead,
+
+    d(u) = REC_MAX · ((u/REC_S) · e^(1−u/REC_S))^REC_A,   u = D − D_paper-white
+
+which is zero at paper white, peaks REC_S above it and dies away before mid
+grey, so it has no loop to close. The four constants were picked by scanning 510
+ramps rather than by eye: they are the strongest combination with zero
+monotonicity violations and mid grey inside 0.21/255. A metered mid-grey prints
+far below the onset, so the neutral calibration cannot be touched — measured
+effect at 18% grey is 0.10/255.
+
+Burning is a light card held over the whole area, not over one dye layer, so the
+gate reads the pixel's luma and all three layers get the **same** extra density.
+On a transparency there is no print, so the same bump is applied to the slide's
+own density.
+
+Recovering a clipped highlight brings back the colour that was clipped. A warm
+highlight that read as dead white will come back warm — that is the control
+working, not a tint being added.
+
+### 11. Highlight Bleach
+
+Bleaching takes dye **out** of the print. So it acts on density, on the dye above
+the paper base, and only where there is a highlight to bleach — gated on the same
+measured shoulder the burn uses, so the two controls hold the same part of the
+picture. 1.0 is exactly neutral; above it removes dye, below it adds. It cannot
+take a print past its paper base, because bleach cannot remove what is not there.
+
+On a transparency the same operator applies to the slide's own dye. It used to
+pull the slide's ceiling knee instead, which pointed the control the *other way*
+on transparencies — raising it lightened a print but darkened a slide, and its
+whole travel was worth 1.3/255 on Ektachrome. All seventeen stocks now move
+together: at 0.0 the highlights go about 24/255 darker, at 2.0 about 14/255
+lighter, peaking 1.2–2.0 stops above mid grey, with mid grey inside 0.25/255.
+
+The gate reads the pixel's luma and the resulting density change goes to all
+three layers alike — the same rule Highlight Recovery follows. Doing it per
+layer, as it used to, rotated hue by up to 8.6°.
 
 ### 12. Print emulation
 See [below](#embedded-print-emulation).
@@ -216,36 +307,44 @@ behaviour ACES 2.0 calls "filmic highlight desaturation."
 
 ## The per-stock model
 
-A film stock in Banyo is a compact parameter set, not a LUT:
+A film stock in Banyo is a measured parameter set, not a LUT and not a taste
+judgement. Everything below is emitted by the fitting pipeline from a
+datasheet fit — the table block in `Banyo.dctl` is generated, never hand-edited.
 
-| Field          | Meaning                                                        |
-|----------------|---------------------------------------------------------------|
-| `kR, kG, kB`   | Per-channel half-saturation → color balance                   |
-| `nR, nG, nB`   | Per-channel slope → contrast & exposure-dependent crossover    |
-| `blackTint`    | Base-fog density and its color (RGB)                           |
-| `sat_base`     | Stock's intrinsic saturation                                  |
-| `bleach`       | How readily highlights desaturate toward white                |
-| `bwW`          | (B&W stocks) channel-mixer weights into luminance             |
+| Field | Meaning | Source |
+|---|---|---|
+| H&D curve, per layer | density vs log exposure: Dmin, gamma, toe position/width, Dmax, shoulder | fitted to the sheet's characteristic curves |
+| `[S]` | scene Rec.709 → per-layer exposure | spectral-sensitivity chart × ISO 5-3 Status A/M |
+| `[T]` | layer density → printing / viewing density | spectral-dye-density chart × ISO 5-3 |
+| printer lights | per-channel printer exposure for a neutral print | the stock's own mid-grey densities |
+| channel-gamma balance | slope match a print film would have provided | the stock's own measured channel gammas |
+| `logh_gray` | where a metered mid-grey lands on the curve | the sheet's printed "Log H Ref", or K/ISO with K = 14.45 measured from five sheets that print one |
+| `bwW` | (B&W) channel-mixer weights into luminance | the sheet's spectral-sensitivity curve |
 
 **Included stocks (17):** Kodak Portra 160 / 400 / 800, Gold 200, Ektar 100,
 Vision3 250D / 500T; Fuji Superia 400, Pro 400H, Velvia 50, Provia 100F; Kodak
 Ektachrome E100, Kodachrome 64; Cinestill 800T; and B&W: Tri-X 400, Ilford HP5,
 T-Max 400.
 
+`[S]` is measured for all 14 colour stocks and `[T]` for 12. Superia 400 and
+PRO 400H ship with `[T]` as identity — see
+[Limitations & honesty](#limitations--honesty). Cinestill 800T is Vision3 500T
+with the remjet stripped, so it uses the same emulsion data plus a halation term
+that is explicitly *not* measured.
+
 ### Neutral Balance — printer lights
 
-In a real photochemical chain the negative's overall color balance never reaches
-the screen raw: printer lights (or the scanner's balance pass) normalize it, and
-what survives is the *crossover* — how the balance shifts across the tonal range —
-plus the fog and highlight character. Banyo models this with **Neutral Balance**.
+In a real photochemical chain the negative's overall colour balance never reaches
+the screen raw: printer lights normalize it, and what survives is the *crossover*
+— how the balance shifts across the tonal range — plus the fog and highlight
+character. Banyo models this with **Neutral Balance**.
 
-Because `naka(E, k, n)` depends only on `E/k`, the per-channel `k` is exactly a
-per-channel exposure gain. Neutral Balance pulls `kR`/`kB` toward the green
-channel's `k` — mathematically identical to printer lights. At **1.0** (default)
-a neutral mid-gray stays essentially neutral and the stock speaks through its
-slope crossover, base fog, saturation, and bleach. At **0.0** you get the raw
-per-channel balance — e.g. Portra's strong warm wash or CineStill's tungsten
-blue — as a deliberate creative choice.
+The printer lights are the per-channel printer exposures that put the stock's own
+measured mid-grey densities onto a neutral print. At **1.0** (default) a neutral
+mid-grey prints neutral — measured worst-case deviation across all stocks is
+0.0008 — and the stock speaks through its crossover, its dye set, and its
+highlight behaviour. At **0.0** you get the raw stock balance, orange mask
+included, as a deliberate creative choice.
 
 ## Embedded print emulation
 
@@ -279,23 +378,22 @@ selectors (Resolve always renders combo boxes last).
 | Exposure Stops | 0.0 | −4…+4 | Linear, ×2^EV |
 | Temperature | 0 | −1…+1 | Luma-normalized linear RGB gain (WB) |
 | Tint | 0 | −1…+1 | Luma-normalized linear RGB gain (WB) |
-| Contrast | 0.8 | 0.3…2 | Pivoted S-curve |
-| Contrast Pivot | 0.5 | 0.2…0.8 | Hinge point of contrast |
-| Shadow Detail | 0.4 | 0–1 | Pre-curve flare + pre-fog toe expansion |
+| Contrast | 0.8 | 0.3…2 | Print/development gamma multiplier. Turns about Contrast Pivot |
+| Contrast Pivot | 0.5 | 0.2…0.8 | The tone Contrast turns about. No effect on its own |
+| Shadow Detail | 0.0 | 0–1 | Optical flare added in linear before the film, then re-metered |
 | Saturation | 1.0 | 0–2 | Stock base × user |
 | Density | 0.0 | 0–1 | Film dye density: darkens saturated regions (luma drop with chroma) |
 | Neutral Balance | 1.0 | 0–1 | Printer-lights mid-gray normalization: neutralizes the stock's uniform color cast, keeps the crossover / fog / bleach character. 0 = raw stock balance |
-| Highlight Bleach | 1.0 | 0–2 | Desaturate + lift highlights |
-| Highlight Recovery | 0.0 | 0–1 | Re-opens the shoulder: renormalizes the naka top end, raises the soft-clip knee and eases bleach flattening — restores highlight separation |
+| Highlight Bleach | 1.0 | 0–2 | Removes dye from the print, highlights only. 1.0 = exactly neutral |
+| Highlight Recovery | 0.0 | 0–1 | Burning: added print density just above paper white, so highlight detail returns. The bump dies before mid-grey, which measures 0.10/255 |
 | Chroma Rolloff | 0.0 | 0–1 | Gamut compression of saturated pixels |
-| Print Strength | 0.8 | 0–1 | Blend of the print stage |
-| Print Shadow Preserve | 0.0 | 0–0.35 | Luma position below which the print stage is bypassed — keeps graded blacks black |
-| Print Shadow Falloff | 0.15 | 0.01–0.5 | Softness of the preserve mask edge (quintic smootherstep) |
+| Print Strength | 1.0 | 0–1 | Blend between the paper print and a straight scan of the negative. Also the amount of the Print Look |
+| Print Shadow Preserve | 0.0 | 0–0.35 | Luma position below which the print stage is bypassed — keeps graded blacks black. Exactly 0 = off |
+| Print Shadow Falloff | 0.25 | 0.25–0.5 | Width of the preserve transition, ending **at** the preserve point (quintic smootherstep). A narrower edge inverts the tone order — 21.7/255 at 0.01, still 0.8/255 at 0.20 — so the range starts at the first width that is clean across 408 ramps |
 | Lift | 0 | −0.5…0.5 | Master shadows (final trim) |
 | Gamma | 1.0 | 0.2…3 | Master mids (final trim) |
 | Gain | 1.0 | 0–2 | Master highlights / second exposure |
 | Look Amount | 1.0 | 0–1 | Blend with the original |
-| Filmic Log Mapping | On | toggle | Log working space (tuned default); off = raw linear, much harder contrast |
 | Film Stock | **None — Bypass** | 17 stocks + bypass | Fresh nodes pass the image through untouched; pick a stock to start the look |
 | Print Look | Kodak 2383 | 7 looks | Print-film character |
 | Input Color Space | Rec.709 - sRGB | Rec.709 / DaVinci Wide Gamut / P3-D65 | Primaries conversion into the Rec.709 working space |
@@ -342,24 +440,26 @@ the official DCTL spec — it compiles identically on **Metal (macOS)**,
    intentionally not a texture plugin. A DCTL cannot animate grain (the API exposes
    no frame clock), so this separation is honest engineering, not laziness.
 
-### Input + Filmic Log Mapping
+### Input transforms
 
-All inputs are decoded to scene-linear first, then remapped into the same
-`lin_to_cineon^2.4` working space when **Filmic Log Mapping** is ON (default).
-There is no “double log” — log and Rec.709 sources converge before the response
+All inputs are decoded to scene-linear first, then evaluated against the stock's
+measured characteristic curve, which is defined in log exposure. There is no
+"double log" and nothing to switch: log and Rec.709 sources converge before the
 curve. Log footage often carries a wider dynamic range, so you may need slightly
 more exposure or contrast trimming than a Rec.709 source.
 
-| Timeline / footage | Input Gamma | Filmic Log Mapping | Notes |
-|---|---|---|---|
-| Standard Rec.709 (graded on a 2.4 display) | Rec.709 (Display 2.4) | ON (default) | Intended tuning path |
-| Scene-encoded Rec.709 (camera OETF) | Rec.709 Scene (OETF) | ON | Camera-native video, gray at code ≈ 0.41; ≈ 0.47 stop brighter on graded footage |
-| DaVinci Wide Gamut | DaVinci Intermediate | ON | DWG pipeline |
-| ACES | ACEScct | ON | Wider DR — trim exposure/contrast as needed |
-| ARRI / Sony log | LogC3 / S-Log3 | ON | Same working space; trim as needed |
-| JPEG / stills / web | sRGB (Display 2.2) | ON | sRGB effective ≈ 2.2 ≠ Rec.709 display 2.4 — picking the wrong one shifts contrast |
-| Display P3 source | sRGB (Display 2.2) + Input Color Space P3-D65 | ON | Display P3 = P3 primaries + sRGB curve |
-| Hard / creative | Display 2.4 or Linear | OFF | Raw linear → naka; much more contrast |
+| Timeline / footage | Input Gamma | Notes |
+|---|---|---|
+| Standard Rec.709 (graded on a 2.4 display) | Rec.709 (Display 2.4) | Intended tuning path |
+| Scene-encoded Rec.709 (camera OETF) | Rec.709 Scene (OETF) | Camera-native video, gray at code ≈ 0.41; ≈ 0.47 stop brighter on graded footage |
+| DaVinci Wide Gamut | DaVinci Intermediate | DWG pipeline — set Input Color Space to DaVinci Wide Gamut too |
+| ACES | ACEScct | Wider DR — trim exposure/contrast as needed |
+| ARRI / Sony log | LogC3 / S-Log3 | Trim as needed |
+| JPEG / stills / web | sRGB (Display 2.2) | sRGB effective ≈ 2.2 ≠ Rec.709 display 2.4 — picking the wrong one shifts contrast |
+| Display P3 source | sRGB (Display 2.2) + Input Color Space P3-D65 | Display P3 = P3 primaries + sRGB curve |
+
+Getting this wrong is not a subtle error. See
+[If your project is DaVinci YRGB Color Managed](#if-your-project-is-davinci-yrgb-color-managed).
 
 ### Wide-gamut output: the CST that follows Banyo
 
@@ -397,23 +497,100 @@ Banyo’s default Rec.709 + Gamma 2.4 output pixel for pixel.
   you see when you disable the node. With a log input, values below 1.0 therefore
   blend toward the flat log image, which is the intended bypass-blend behaviour.
 
-## Developer tools
+### If your project is DaVinci YRGB Color Managed
 
-Regression grid for the transform math (no Resolve required):
+Read this before reporting a control as broken. In a color-managed project the
+clip's own **Input Color Space / Input Gamma** (set per clip, or by the camera
+IDT) is applied *before* the node tree, so Banyo does **not** receive Rec.709 —
+it receives the **timeline** color space, DaVinci Wide Gamut / DaVinci
+Intermediate by default. Leaving Banyo on its Rec.709 default then feeds log
+data to a decoder expecting display gamma.
 
-```bash
-python3 -m pip install -r tools/requirements.txt
-python3 tools/compare.py --check    # compare against tools/golden/golden.json
-```
+The failure is silent, and it does not look like a color-space error — it looks
+like dead sliders. Measured on a real frame (Vision3 500T, Kodak 2383):
 
-Golden scope: Rec.709 (Display 2.4) input, 50 vectors × 17 stocks × 7 prints × Filmic ON/OFF.
+| Banyo input setting | Highlight Recovery = 1 | Chroma Rolloff = 1 | mean output |
+|---|---|---|---|
+| Rec.709 timeline, `Rec.709 (Display 2.4)` | 13.4 /255 | 3.8 /255 | 164.7 |
+| CM timeline, left on `Rec.709 (Display 2.4)` | **0.00** | **0.00** | 93.4 |
+| CM timeline, `DaVinci Wide Gamut` + `DaVinci Intermediate` | 13.4 /255 | 3.8 /255 | 164.7 |
+
+Why exactly zero: that frame spans 0.047–0.980 in display Rec.709, but only
+**0.077–0.473** once encoded as DaVinci Intermediate. Decoded as if it were
+Rec.709, the brightest pixel in the picture lands *below* mid grey. Highlight
+Recovery's bump lives just above paper white, so nothing in the frame ever
+reaches it. Chroma Rolloff dies the same way — log
+encoding shrinks `max|c − L|` below its 0.03 threshold.
+
+Either fix works and both are exact:
+
+- set the project to plain **DaVinci YRGB**, or
+- keep color management and set Banyo's **Input Color Space = DaVinci Wide
+  Gamut**, **Input Gamma = DaVinci Intermediate** (both — the gamut matters too).
+
+One more silent bypass to rule out first: **Film Stock defaults to
+`None - Bypass`**, and in that state [`transform`](Banyo.dctl) returns the input
+pixel untouched, so *every* control — Saturation included — does nothing. A
+freshly added Banyo effect is inert until you pick a stock.
+
+## How it was verified
+
+Two harnesses were built alongside the engine. Neither is distributed here — the
+measurement pipeline reads manufacturer datasheets, which are theirs to
+redistribute and not ours — but the numbers they produce are what the claims on
+this page rest on, so here is what they check.
+
+**Parity.** A golden grid compiles `Banyo.dctl` *itself* through a small C shim
+and compares the shader against an independent NumPy implementation of the same
+model, so it tests the shipped code rather than a transcription of it. Scope:
+**816 cells** — 48 control settings × 17 stocks, including every input
+transform. Worst disagreement: **3.0e-6**.
+
+**Meaning.** Parity is a weaker question than it looks: the shader and the
+reference can agree perfectly and both be wrong. A second harness therefore
+asks, for every slider and combo box, whether the control does what its **name**
+says — over all 17 stocks and the full range of each control. It scores **1573
+claims** across nine families: a neutral ramp never falls back; a control called
+"Highlight" acts on highlights and leaves mid grey alone; a neutral input stays
+neutral; coloured content keeps its hue; the identity value is a true no-op with
+no jump on either side; raising a slider moves the picture the way the name
+says; the whole travel is worth more than a code value; a trim *is* the operator
+it declares; and every combo entry gives a different picture.
+
+That second harness is why several controls in the fixed list below were found
+at all. They had walked past a perfect golden — the shader and the reference
+were making the same mistake.
+
+The film numbers are regenerated from the datasheets rather than typed: curve
+fits → colour matrices → the constant block in the shader. **Never hand-edit
+that block.**
 
 ## Limitations & honesty
 
-Banyo is a **look engine**, not a spectral simulation. Stock parameters are
-hand-tuned to *evoke* each emulsion's character; they are **not** derived from measured
-datasheet densities or spectral dye models. If you need archival, measurement-accurate
-emulation, this is a starting point, not a reference.
+The stock parameters **are** measured. Each characteristic curve is fitted from
+the manufacturer's own datasheet (worst per-channel RMSE 0.0145 D), the colour
+matrices come from each sheet's spectral-sensitivity and dye-density charts
+through ISO 5-3 Status A/M tables, and the print stage uses Kodak Endura's
+published curve; every source is a published datasheet or the ISO 5-3
+standard itself.
+
+What that does *not* mean:
+
+- **It is not a spectral simulation.** The model is three layers, per pixel. It
+  reproduces published densitometry, not the emulsion.
+- **There is no grain, halation or gate weave.** A DCTL sees one pixel and has
+  no frame clock, so it cannot produce any of them. Pair Banyo with dedicated
+  tools for texture. This is also why the three B&W stocks land within
+  2–3/255 of each other on neutral content — grain is their real separator.
+- **Some stocks are close because the published data does not separate them.**
+  Portra 400 and Ektar 100 differ by 1.9/255 on a saturated frame: their
+  measured sensitivities agree within 0.03, their dye sets are the same family,
+  their gammas within 0.04.
+- **Two stocks ship with an identity colour matrix.** Superia 400 and PRO 400H
+  publish no isolated dye curves, and no borrowed dye set reaches their printed
+  midscale neutral, so nothing was invented for them.
+- **Kodachrome 64 shifts colour with exposure**, by up to 47/255 around +2.5
+  stops. That is in the datasheet's own curves, not a defect in the model.
 
 ## License
 

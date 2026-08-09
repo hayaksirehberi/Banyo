@@ -19,21 +19,21 @@ DEFINE_UI_PARAMS(temp, Temperature, DCTLUI_SLIDER_FLOAT, 0.0, -1.0, 1.0, 0.01)
 DEFINE_UI_PARAMS(tint, Tint, DCTLUI_SLIDER_FLOAT, 0.0, -1.0, 1.0, 0.01)
 DEFINE_UI_PARAMS(contrast, Contrast, DCTLUI_SLIDER_FLOAT, 0.8, 0.3, 2.0, 0.01)
 DEFINE_UI_PARAMS(contrast_pivot_pt, Contrast Pivot, DCTLUI_SLIDER_FLOAT, 0.5, 0.2, 0.8, 0.01)
-DEFINE_UI_PARAMS(shadow_detail, Shadow Detail, DCTLUI_SLIDER_FLOAT, 0.4, 0.0, 1.0, 0.01)
+DEFINE_UI_PARAMS(shadow_detail, Shadow Detail, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 1.0, 0.01)
 DEFINE_UI_PARAMS(saturation, Saturation, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 2.0, 0.01)
 DEFINE_UI_PARAMS(density, Density, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 1.0, 0.01)
 DEFINE_UI_PARAMS(neutral_balance, Neutral Balance, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 1.0, 0.01)
 DEFINE_UI_PARAMS(highlight_bleach, Highlight Bleach, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 2.0, 0.01)
 DEFINE_UI_PARAMS(highlight_recovery, Highlight Recovery, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 1.0, 0.01)
 DEFINE_UI_PARAMS(chroma_protect, Chroma Rolloff, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 1.0, 0.01)
-DEFINE_UI_PARAMS(print_strength, Print Strength, DCTLUI_SLIDER_FLOAT, 0.8, 0.0, 1.0, 0.01)
+DEFINE_UI_PARAMS(print_strength, Print Strength, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 1.0, 0.01)
 DEFINE_UI_PARAMS(print_shadow_preserve, Print Shadow Preserve, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 0.35, 0.001)
-DEFINE_UI_PARAMS(print_shadow_falloff, Print Shadow Falloff, DCTLUI_SLIDER_FLOAT, 0.15, 0.01, 0.50, 0.01)
+DEFINE_UI_PARAMS(print_shadow_falloff, Print Shadow Falloff, DCTLUI_SLIDER_FLOAT, 0.25, 0.25, 0.50, 0.01)
 DEFINE_UI_PARAMS(lift, Lift, DCTLUI_SLIDER_FLOAT, 0.0, -0.5, 0.5, 0.001)
 DEFINE_UI_PARAMS(gamma, Gamma, DCTLUI_SLIDER_FLOAT, 1.0, 0.2, 3.0, 0.01)
 DEFINE_UI_PARAMS(gain, Gain, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 2.0, 0.01)
 DEFINE_UI_PARAMS(mix_amount, Look Amount, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 1.0, 0.01)
-DEFINE_UI_PARAMS(filmic_map, Filmic Log Mapping, DCTLUI_CHECK_BOX, 1)
+DEFINE_UI_PARAMS(dir_coupling, DIR Coupling, DCTLUI_SLIDER_FLOAT, 0.20, 0.0, 1.0, 0.01)
 DEFINE_UI_PARAMS(stock, Film Stock, DCTLUI_COMBO_BOX, 17, {PORTRA160, PORTRA400, PORTRA800, GOLD200, EKTAR100, SUPERIA400, PRO400H, CINESTILL800T, VISION3_250D, VISION3_500T, VELVIA50, PROVIA100F, EKTACHROME100, KODACHROME64, TRIX400, HP5, TMAX400, SNONE}, {Kodak Portra 160, Kodak Portra 400, Kodak Portra 800, Kodak Gold 200, Kodak Ektar 100, Fuji Superia 400, Fuji Pro 400H, Cinestill 800T, Kodak Vision3 250D, Kodak Vision3 500T, Fuji Velvia 50, Fuji Provia 100F, Kodak Ektachrome E100, Kodak Kodachrome 64, Kodak Tri-X 400, Ilford HP5, Kodak T-Max 400, None - Bypass})
 DEFINE_UI_PARAMS(print_look, Print Look, DCTLUI_COMBO_BOX, 1, {PNONE, KODAK2383, KODAK2393, FUJI3513, BLEACHBYPASS, VINTAGE, TEALORANGE}, {None, Kodak 2383, Kodak 2393, Fuji 3513, Bleach Bypass, Vintage Fade, Teal and Orange})
 // CST konvansiyonu (Resolve/FLC ile ayni): "Color Space" = gamut,
@@ -49,7 +49,6 @@ DEFINE_UI_PARAMS(out_wp, Output White Point, DCTLUI_COMBO_BOX, 0, {WP_D65, WP_D6
 __DEVICE__ inline float clampf01(float x) { return _fmaxf(0.0f, _fminf(1.0f, x)); }
 __DEVICE__ inline float lerpf(float a, float b, float t) { return a + (b - a) * t; }
 __DEVICE__ inline float luma709(float3 c) { return c.x * 0.2126f + c.y * 0.7152f + c.z * 0.0722f; }
-__DEVICE__ inline float rec709_g24_to_lin(float x) { return _powf(_fmaxf(0.0f, x), 2.4f); }
 // Gercek Rec.709 EOTF (piecewise): siyaha yakin lineer toe -> koyularda detay korunur
 __DEVICE__ inline float rec709_to_lin(float x) {
     x = _fmaxf(0.0f, x);
@@ -91,19 +90,149 @@ __DEVICE__ inline float smootherstep_f(float a, float b, float x) {
     float t = clampf01((x - a) / _fmaxf(1e-6f, (b - a)));
     return t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f);
 }
-__DEVICE__ inline float naka(float E, float k, float n) {
-    float en = _powf(_fmaxf(E, 0.0f), n);
-    float kn = _powf(_fmaxf(k, 1e-6f), n);
-    return en / (en + kn + 1e-8f);
+// ---- measured H&D core -------------------------------------------------
+// softplus(x,w) = w*log(1+exp(x/w)); the one bend both film models are built
+// from. Guarded at both ends so the exponential never overflows.
+// ---- film / paper constants (see tools/banyo2_np.py) ----
+__CONSTANT__ float LOG10_018 = -0.7447275f;   // log10(0.18)
+// The paper is the MEASURED characteristic curve of KODAK PROFESSIONAL PORTRA
+// ENDURA (E-4021 p.8, RA-4, status A), averaged over its three channels and fit
+// with the same six-parameter model the film curves use: RMSE 0.0042 D, max
+// 0.0098 D, and it reproduces the printed maximum slope (3.08 vs 3.11 measured).
+// tools/filmdata/paper.json holds the curve, paper_fit.json the fit.
+// It replaces a stand-in with Dmax 2.20 and a maximum slope of only 1.27 -- a
+// paper 2.4x softer than the real one, which flattened the differences between
+// stocks (Tri-X and T-Max differ 15% in gamma but printed 3.7% apart).
+__CONSTANT__ float PAPER_P[6] = {0.38793f, 6.59049f, -1.27250f, 0.15887f, 2.58253f, 1.50000f};
+__CONSTANT__ float PRINT_K = -1.237621f;      // paper exposure at mid-grey: put
+                                              // there so a metered mid-grey still
+                                              // lands on the same display value
+__CONSTANT__ float PRINT_GAMMA_BASE = 1.00f;  // optical printing: one unit of
+                                              // negative density is one unit less
+                                              // log exposure on the paper
+__CONSTANT__ float CONTRAST_DEFAULT = 0.80f;
+__CONSTANT__ float PAPER_DMAX = 2.58253f;
+// Paper white: the fitted curve's own low-exposure asymptote, paper_D(-inf).
+// Bleach works on the dye ABOVE this -- removing dye cannot take a print
+// lighter than the base it is printed on.
+__CONSTANT__ float PAPER_WHITE_D = 0.07555f;
+// Shadow Detail -> linear flare, at full travel.  NOT a taste number: it is the
+// median scene-linear exposure at which the measured H&D curves leave their toe
+// and reach the straight line (toe_x + 2*toe_w, undone through each stock's own
+// logh_gray), over the 13 negative and B&W stocks -- 0.0216, i.e. 3.0% of
+// diffuse white.  That is what pre-flashing is for: give the deepest shadow
+// enough exposure to sit on the straight part of the stock's own curve.
+// The old 0.0025 (0.35% of white) had no source and no effect: the slider's
+// ENTIRE travel was worth 0.87-1.38/255, i.e. below one code value on every
+// stock (measured, tools/behaviour.py test 7d).
+__CONSTANT__ float FLARE_SCALE = 0.0216f;
+// Highlight Recovery. The extra printer exposure is a BUMP in print density,
+// not a saturating gate: zero at paper white, peaking REC_MAX dex at REC_S
+// above it, decaying back to zero well before mid grey. For scale: paper white
+// is 0.0755 D (the brightest a print can be is 10^-0.0755 = 0.840), the paper's
+// shoulder -- where it has lost half its gradation -- sits 0.30 D above the
+// base, and a metered mid grey prints 0.647 above it. Written as  d(u) = R * (u/s) * e^(1-u/s),  its steepest
+// negative slope is -R/(s*e), so the printed tone order survives as long as
+// R < s*e = 0.544 dex. A saturating gate has no such bound and folded: measured
+// on Portra 400 at full strength, +1.75 stops printed DARKER than +1.00
+// (90 vs 172 / 255).
+__CONSTANT__ float REC_MAX = 0.18f;           // dex of burn at the peak, full slider
+__CONSTANT__ float REC_S   = 0.12f;           // D above paper white where the peak sits
+__CONSTANT__ float REC_A   = 2.00f;           // bump sharpness (higher = confined closer to white)
+// Highlight Bleach uses the same bump, as a bounded multiplier on the printed
+// dye: BLEACH_RANGE at the slider extremes, exactly 1 at the 1.0 default.
+// Bounded matters -- the previous form was hb^(-gate), which runs away as the
+// slider approaches 0 (a factor of 20 at hb=0.05) and folded the tone order.
+__CONSTANT__ float BLEACH_RANGE = 2.00f;
+// Fixed soft ceiling on the reversal path, where a slide runs out of density.
+// It used to be driven by Highlight Bleach (kn = 0.55 + 0.35*(2 - hb)), which
+// inverted that control on slides; the value here is exactly what the old
+// default hb = 1.0 produced, so the default rendering is unchanged.
+__CONSTANT__ float REV_KNEE = 0.90f;
+// Chroma rolloff onset / full effect, on max|c - luma| in display space.
+// Measured over real frames: the 99th percentile of that quantity is 0.16 on a
+// portrait and 0.40 on a saturated frame, so the old 0.04..0.35 span left the
+// average pixel receiving only 5-20% of the slider even at full travel.
+__CONSTANT__ float CHROMA_LO = 0.03f;
+__CONSTANT__ float CHROMA_HI = 0.20f;
+__CONSTANT__ float MID_TARGET = 0.1894574f;   // 10^-paper_D(PRINT_K): the linear
+                                              // value a metered mid-grey prints at
+__CONSTANT__ float SCAN_GAMMA = 0.5f;         // straight-scan slope, density -> linear
+
+__DEVICE__ inline float clampf(float x, float a, float b) { return _fminf(b, _fmaxf(a, x)); }
+__DEVICE__ inline float sp_f(float x, float w) {
+    w = _fmaxf(w, 1e-6f);
+    float t = x / w;
+    if (t > 30.0f) return x;
+    if (t < -30.0f) return 0.0f;
+    return w * _logf(1.0f + _expf(t));
+}
+// Negative / black-and-white: straight line off a soft toe, soft-capped at Dmax.
+//   P = Dmin, gamma, toe_x, toe_w, Dmax, sho_s
+__DEVICE__ inline float hd_neg_p(__CONSTANTREF__ float* P, int o, float l) {
+    float D = P[o + 0] + P[o + 1] * sp_f(l - P[o + 2], P[o + 3]);
+    return P[o + 4] - sp_f(P[o + 4] - D, P[o + 5]);
+}
+// Reversal: flat Dmax, a steep plunge, then a second bend onto a gentler toe.
+// The second bend is what brings Velvia and Kodachrome inside 0.02 D.
+//   P = Dmax, Dmin, gamma, x_sh, w_sh, gamma2, x_2, w_2, s_toe
+__DEVICE__ inline float hd_rev_p(__CONSTANTREF__ float* P, int o, float l) {
+    float d = P[o + 0] - P[o + 2] * sp_f(l - P[o + 3], P[o + 4])
+                       + (P[o + 2] - P[o + 5]) * sp_f(l - P[o + 6], P[o + 7]);
+    return P[o + 1] + sp_f(d - P[o + 1], P[o + 8]);
+}
+// Paper: printer exposure -> print density -> transmitted linear value.
+// Measured RA-4 paper density from printer log exposure.
+__DEVICE__ inline float paper_D(float l, float dmax) {
+    float D = PAPER_P[0] + PAPER_P[1] * sp_f(l - PAPER_P[2], PAPER_P[3]);
+    return dmax - sp_f(dmax - D, PAPER_P[5]);
+}
+// Printer log exposure for one layer. Highlight Recovery and Highlight Bleach
+// are NOT applied here: both are gated on the whole pixel, not on one layer at
+// a time, so they live in transform() where all three are in hand.
+__DEVICE__ inline float print_t(float dev, float pg, float k) { return -dev * pg + k; }
+// Straight scan of the negative: positive brightness rises with negative
+// density, no paper S-curve, referenced to the same printer lights.
+__DEVICE__ inline float scan_px(float dev) {
+    return MID_TARGET * _powf(10.0f, _fminf(30.0f, _fmaxf(-30.0f, dev * SCAN_GAMMA)));
+}
+// Soft ceiling for the reversal path where the slide runs out of density.
+__DEVICE__ inline float rev_knee(float v, float kn) {
+    if (v <= kn) return v;
+    float h = _fmaxf(1.0f - kn, 1e-4f);
+    return kn + h * (1.0f - _expf(-(v - kn) / h));
+}
+// DIR (development-inhibitor-releasing) coupling between layers, applied in the
+// LOG-EXPOSURE domain, after the spectral-sensitivity weighting and before the
+// characteristic curves -- the placement US 8,654,192 specifies. Do NOT move
+// this to the density domain: the orange mask then reads as deviation and
+// neutrals go coloured.
+// The anchor is the stock's own mid-grey log exposure (the patent subtracts a
+// fixed LAD exposure and adds it back); v2 used the per-pixel channel mean,
+// which preserved neutrals but made the operator depend on the scene.
+// The matrix is a diffusion with zero row sums: a layer that develops harder
+// than its neighbours inhibits them, which is what purifies colour. Its
+// MAGNITUDE is NOT measured -- the datasheets carry only neutral-exposure H&D
+// curves, which cannot separate interimage from ordinary gamma. The 1/3 keeps
+// the slider's v2 strength; it is a convention, not a measurement.
+__DEVICE__ inline float3 couple_log(float3 lg, float a, float anchor) {
+    if (a <= 0.0f) return lg;
+    float dx = lg.x - anchor, dy = lg.y - anchor, dz = lg.z - anchor;
+    const float k = 1.0f / 3.0f;
+    float cx = k * (-2.0f * dx + dy + dz);
+    float cy = k * (dx - 2.0f * dy + dz);
+    float cz = k * (dx + dy - 2.0f * dz);
+    return make_float3(lg.x - a * cx, lg.y - a * cy, lg.z - a * cz);
+}
+// Row-major 3x3 from a flat table.
+__DEVICE__ inline float3 mat3_apply(__CONSTANTREF__ float* M, int o, float3 v) {
+    return make_float3(M[o+0]*v.x + M[o+1]*v.y + M[o+2]*v.z,
+                       M[o+3]*v.x + M[o+4]*v.y + M[o+5]*v.z,
+                       M[o+6]*v.x + M[o+7]*v.y + M[o+8]*v.z);
 }
 __DEVICE__ inline float contrast_pivot(float x, float c) {
     if (x < 0.5f) return 0.5f * _powf(_fmaxf(0.0f, 2.0f * x), c);
     return 1.0f - 0.5f * _powf(_fmaxf(0.0f, 2.0f * (1.0f - x)), c);
-}
-__DEVICE__ inline float contrast_pivot_p(float x, float c, float P) {
-    P = _fmaxf(0.01f, _fminf(0.99f, P));
-    if (x < P) return P * _powf(_fmaxf(0.0f, x / P), c);
-    return 1.0f - (1.0f - P) * _powf(_fmaxf(0.0f, (1.0f - x) / (1.0f - P)), c);
 }
 __DEVICE__ inline float cineon_to_lin(float x) {
     const float wp = 685.0f, bp = 95.0f, g = 0.6f;
@@ -111,11 +240,6 @@ __DEVICE__ inline float cineon_to_lin(float x) {
     float num = _powf(10.0f, (code - wp) * 0.002f / g) - _powf(10.0f, (bp - wp) * 0.002f / g);
     float den = 1.0f - _powf(10.0f, (bp - wp) * 0.002f / g);
     return _fmaxf(0.0f, num / den);
-}
-__DEVICE__ inline float lin_to_cineon(float l) {
-    const float b = 0.010797752f;
-    float code = 685.0f + 300.0f * _log10f(_fmaxf(1e-10f, l * (1.0f - b) + b));
-    return code / 1023.0f;
 }
 // DaVinci Intermediate -> linear (BMD whitepaper sabitleri)
 __DEVICE__ inline float dvint_to_lin(float V) {
@@ -154,12 +278,6 @@ __DEVICE__ inline float soft_shoulder(float x, float knee) {
     float r = 1.0f - knee;
     return knee + r * (1.0f - _expf(-(x - knee) / r));
 }
-// golge-maskeli lift + expand: koyu tonlari acar/yayar, orta-highlight'a dokunmaz
-__DEVICE__ inline float shadow_lift_v(float x, float amount, float w) {
-    if (amount <= 0.0f) return x;
-    float sg = 1.0f / (1.0f + amount * 0.9f);          // gamma < 1 -> golgeleri acar/yayar
-    return lerpf(x, _powf(_fmaxf(0.0f, x), sg), w);
-}
 // son trim: Lift (golge, beyaza sabit) -> Gain (highlight, siyaha sabit) -> Gamma (orta ton)
 __DEVICE__ inline float lgg(float x, float lift, float gamma, float gain) {
     x = x + lift * (1.0f - x);
@@ -174,7 +292,7 @@ __DEVICE__ inline float3 chroma_rolloff(float3 c, float amount) {
     float3 dev = make_float3(c.x - L, c.y - L, c.z - L);
     float m = _fmaxf(_fabs(dev.x), _fmaxf(_fabs(dev.y), _fabs(dev.z)));
     if (m < 1e-5f) return c;
-    float reduce = amount * smoothstep_f(0.08f, 0.55f, m);
+    float reduce = amount * smoothstep_f(CHROMA_LO, CHROMA_HI, m);
     float scale = 1.0f - reduce * 0.85f;
     return make_float3(L + dev.x * scale, L + dev.y * scale, L + dev.z * scale);
 }
@@ -207,23 +325,151 @@ __DEVICE__ inline float3 mul3(__CONSTANTREF__ float* M, float3 v) {
                        M[6] * v.x + M[7] * v.y + M[8] * v.z);
 }
 
-// Stok tablolari -- combo index sirasiyla (PORTRA160=0 ... TMAX400=16)
-__CONSTANT__ int STOCK_N = 17;
-__CONSTANT__ float ST_kR[17] = {0.165f,0.160f,0.162f,0.150f,0.180f,0.182f,0.186f,0.175f,0.180f,0.174f,0.180f,0.180f,0.184f,0.162f,0.180f,0.180f,0.180f};
-__CONSTANT__ float ST_kG[17] = {0.180f,0.180f,0.180f,0.175f,0.180f,0.168f,0.180f,0.185f,0.180f,0.180f,0.178f,0.180f,0.180f,0.180f,0.180f,0.180f,0.180f};
-__CONSTANT__ float ST_kB[17] = {0.205f,0.208f,0.206f,0.220f,0.176f,0.190f,0.184f,0.160f,0.180f,0.192f,0.176f,0.180f,0.170f,0.198f,0.180f,0.180f,0.180f};
-__CONSTANT__ float ST_nR[17] = {2.00f,1.95f,2.05f,2.10f,2.55f,2.30f,1.92f,2.10f,2.20f,2.10f,2.80f,2.60f,2.60f,2.55f,2.55f,2.25f,2.75f};
-__CONSTANT__ float ST_nG[17] = {2.05f,2.00f,2.10f,2.10f,2.60f,2.45f,2.00f,2.15f,2.20f,2.15f,2.90f,2.65f,2.62f,2.62f,2.25f,2.25f,2.25f};
-__CONSTANT__ float ST_nB[17] = {2.10f,2.05f,2.15f,2.00f,2.65f,2.30f,2.02f,2.00f,2.22f,2.20f,3.00f,2.70f,2.68f,2.78f,2.30f,2.30f,2.30f};
-__CONSTANT__ float ST_btR[17] = {0.020f,0.024f,0.026f,0.028f,0.010f,0.016f,0.016f,0.012f,0.016f,0.016f,0.008f,0.010f,0.008f,0.012f,0.018f,0.022f,0.014f};
-__CONSTANT__ float ST_btG[17] = {0.018f,0.019f,0.020f,0.020f,0.012f,0.022f,0.021f,0.020f,0.016f,0.018f,0.008f,0.012f,0.012f,0.012f,0.018f,0.022f,0.014f};
-__CONSTANT__ float ST_btB[17] = {0.018f,0.020f,0.021f,0.014f,0.012f,0.018f,0.021f,0.022f,0.016f,0.020f,0.008f,0.012f,0.012f,0.012f,0.018f,0.022f,0.014f};
-__CONSTANT__ float ST_sat[17] = {0.95f,0.92f,0.96f,1.10f,1.18f,1.12f,0.88f,1.05f,1.00f,0.98f,1.34f,1.16f,1.18f,1.14f,1.00f,1.00f,1.00f};
-__CONSTANT__ float ST_bleach[17] = {0.75f,0.85f,0.70f,0.55f,0.45f,0.55f,0.95f,0.60f,0.60f,0.62f,0.40f,0.42f,0.40f,0.44f,0.40f,0.50f,0.35f};
-__CONSTANT__ float ST_isBW[17] = {0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,1.0f,1.0f,1.0f};
-__CONSTANT__ float ST_bwWx[17] = {0.30f,0.30f,0.30f,0.30f,0.30f,0.30f,0.30f,0.30f,0.30f,0.30f,0.30f,0.30f,0.30f,0.30f,0.28f,0.31f,0.30f};
-__CONSTANT__ float ST_bwWy[17] = {0.59f,0.59f,0.59f,0.59f,0.59f,0.59f,0.59f,0.59f,0.59f,0.59f,0.59f,0.59f,0.59f,0.59f,0.62f,0.59f,0.60f};
-__CONSTANT__ float ST_bwWz[17] = {0.11f,0.11f,0.11f,0.11f,0.11f,0.11f,0.11f,0.11f,0.11f,0.11f,0.11f,0.11f,0.11f,0.11f,0.10f,0.10f,0.10f};
+// ==== MEASURED FILM TABLES -- generated by tools/filmdata/gen_tables.py ====
+// Do not hand-edit: every number here is a fit to a manufacturer
+// characteristic curve. Worst per-channel fit RMSE across all stocks:
+//   KODACHROME64 at 0.0150 D (limit 0.02 D).
+// Layout: ST_P[stock*27 + channel*9 + i]
+//   neg/bw: Dmin, gamma, toe_x, toe_w, Dmax, sho_s, -, -, -
+//   rev   : Dmax, Dmin, gamma, x_sh, w_sh, gamma2, x_2, w_2, s_toe
+__CONSTANT__ int   ST_KIND[17] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2};
+__CONSTANT__ float ST_LOGH[17] = {-1.0510f, -1.4400f, -1.7400f, -1.1400f, -0.8400f, -1.4422f, -1.4422f, -1.7432f, -1.2381f, -1.5391f, -0.5391f, -0.8401f, -0.8401f, -0.6463f, -1.4422f, -1.4422f, -1.4422f};
+__CONSTANT__ float ST_PL[51] = {
+    0.848900f, 1.317400f, 1.656900f, 0.894100f, 1.364700f, 1.765700f, 1.081700f, 1.553300f, 1.925800f,
+    0.924200f, 1.387000f, 1.717800f, 0.922500f, 1.372400f, 1.767400f, 0.984300f, 1.372200f, 1.675600f,
+    0.713800f, 1.237200f, 1.511700f, 0.782500f, 1.272400f, 1.504700f, 0.921100f, 1.435600f, 1.672900f,
+    0.876700f, 1.383000f, 1.612100f, 1.146500f, 1.148700f, 1.150800f, 0.761000f, 0.759500f, 0.761000f,
+    0.780800f, 0.795400f, 0.738300f, 1.004700f, 0.869900f, 0.814600f, 1.053800f, 1.053800f, 1.053800f,
+    1.005100f, 1.005100f, 1.005100f, 0.947300f, 0.947300f, 0.947300f};
+__CONSTANT__ float ST_BWW[51] = {
+    0.212600f, 0.715200f, 0.072200f, 0.212600f, 0.715200f, 0.072200f, 0.212600f, 0.715200f, 0.072200f,
+    0.212600f, 0.715200f, 0.072200f, 0.212600f, 0.715200f, 0.072200f, 0.212600f, 0.715200f, 0.072200f,
+    0.212600f, 0.715200f, 0.072200f, 0.212600f, 0.715200f, 0.072200f, 0.212600f, 0.715200f, 0.072200f,
+    0.212600f, 0.715200f, 0.072200f, 0.212600f, 0.715200f, 0.072200f, 0.212600f, 0.715200f, 0.072200f,
+    0.212600f, 0.715200f, 0.072200f, 0.212600f, 0.715200f, 0.072200f, 0.194600f, 0.203100f, 0.602400f,
+    0.203900f, 0.375700f, 0.420300f, 0.171700f, 0.344500f, 0.483800f};
+__CONSTANT__ float ST_P[459] = {
+    0.210000f, 0.541800f, -2.228300f, 0.257100f, 1.845800f, 0.164800f, 0.000000f, 0.000000f, 0.000000f,
+    0.615700f, 0.554700f, -2.315900f, 0.271500f, 2.859700f, 0.287300f, 0.000000f, 0.000000f, 0.000000f,
+    0.835600f, 0.617300f, -2.380400f, 0.245600f, 3.388600f, 0.024200f, 0.000000f, 0.000000f, 0.000000f,
+    0.220200f, 0.550500f, -2.664000f, 0.172800f, 3.632600f, 0.059500f, 0.000000f, 0.000000f, 0.000000f,
+    0.656200f, 0.568200f, -2.711500f, 0.123100f, 4.185900f, 0.715000f, 0.000000f, 0.000000f, 0.000000f,
+    0.867300f, 0.637600f, -2.849100f, 0.133500f, 9.257300f, 0.056400f, 0.000000f, 0.000000f, 0.000000f,
+    0.245100f, 0.633200f, -3.061200f, 0.173800f, 2.133900f, 0.036200f, 0.000000f, 0.000000f, 0.000000f,
+    0.674500f, 0.681000f, -3.069200f, 0.121500f, 3.187900f, 0.537800f, 0.000000f, 0.000000f, 0.000000f,
+    1.010900f, 0.732100f, -2.988900f, 0.221400f, 3.170000f, 0.080700f, 0.000000f, 0.000000f, 0.000000f,
+    0.255300f, 0.554100f, -2.347600f, 0.129700f, 1.836300f, 0.138700f, 0.000000f, 0.000000f, 0.000000f,
+    0.659300f, 0.576200f, -2.404700f, 0.128500f, 2.333100f, 0.181600f, 0.000000f, 0.000000f, 0.000000f,
+    0.968100f, 0.628400f, -2.334100f, 0.123300f, 2.778500f, 0.188900f, 0.000000f, 0.000000f, 0.000000f,
+    0.213900f, 0.610400f, -2.028400f, 0.174900f, 2.310000f, 0.427300f, 0.000000f, 0.000000f, 0.000000f,
+    0.640500f, 0.619100f, -2.058600f, 0.224400f, 2.868900f, 0.487200f, 0.000000f, 0.000000f, 0.000000f,
+    0.867300f, 0.659600f, -2.224200f, 0.115400f, 6.010100f, 0.979000f, 0.000000f, 0.000000f, 0.000000f,
+    0.123600f, 0.627000f, -2.830200f, 0.294100f, 6.019300f, 1.098100f, 0.000000f, 0.000000f, 0.000000f,
+    0.452500f, 0.668400f, -2.818200f, 0.161900f, 3.256900f, 0.025400f, 0.000000f, 0.000000f, 0.000000f,
+    0.740800f, 0.715700f, -2.771500f, 0.086300f, 4.768200f, 0.796400f, 0.000000f, 0.000000f, 0.000000f,
+    0.178000f, 0.620100f, -2.304400f, 0.207600f, 2.296500f, 0.274500f, 0.000000f, 0.000000f, 0.000000f,
+    0.689900f, 0.583300f, -2.388800f, 0.165400f, 2.984400f, 0.400300f, 0.000000f, 0.000000f, 0.000000f,
+    0.957600f, 0.551300f, -2.470200f, 0.156700f, 3.857800f, 0.606000f, 0.000000f, 0.000000f, 0.000000f,
+    0.189300f, 0.466400f, -3.012900f, 0.278100f, 1.932400f, 0.185000f, 0.000000f, 0.000000f, 0.000000f,
+    0.584200f, 0.546500f, -3.001600f, 0.258100f, 2.675600f, 0.234400f, 0.000000f, 0.000000f, 0.000000f,
+    0.844200f, 0.527800f, -2.994300f, 0.220400f, 2.805000f, 0.188500f, 0.000000f, 0.000000f, 0.000000f,
+    0.177500f, 0.485800f, -2.770300f, 0.259600f, 1.916700f, 0.193300f, 0.000000f, 0.000000f, 0.000000f,
+    0.577700f, 0.567300f, -2.751300f, 0.251200f, 2.654700f, 0.221300f, 0.000000f, 0.000000f, 0.000000f,
+    0.847000f, 0.547400f, -2.747900f, 0.212500f, 2.802900f, 0.196800f, 0.000000f, 0.000000f, 0.000000f,
+    0.189300f, 0.466400f, -3.012900f, 0.278100f, 1.932400f, 0.185000f, 0.000000f, 0.000000f, 0.000000f,
+    0.584200f, 0.546500f, -3.001600f, 0.258100f, 2.675600f, 0.234400f, 0.000000f, 0.000000f, 0.000000f,
+    0.844200f, 0.527800f, -2.994300f, 0.220400f, 2.805000f, 0.188500f, 0.000000f, 0.000000f, 0.000000f,
+    3.331400f, 0.161000f, 8.000000f, -1.499300f, 0.134200f, 1.340600f, -1.364600f, 0.100100f, 0.067500f,
+    3.792800f, 0.160800f, 6.135300f, -1.609600f, 0.200000f, 1.354700f, -1.360900f, 0.125100f, 0.071400f,
+    3.706300f, 0.160600f, 3.966100f, -1.660100f, 0.223900f, 1.365800f, -1.268400f, 0.088300f, 0.076300f,
+    3.296100f, 0.080800f, 8.000000f, -1.821900f, 0.241300f, 1.675300f, -1.673800f, 0.209800f, 0.350700f,
+    3.420600f, 0.083800f, 8.000000f, -1.997700f, 0.239200f, 1.298800f, -1.815400f, 0.288600f, 0.237900f,
+    3.339000f, 0.082400f, 8.000000f, -2.014000f, 0.248200f, 1.456400f, -1.873000f, 0.278100f, 0.285800f,
+    3.258800f, 0.084600f, 2.277500f, -2.111700f, 0.190400f, 1.241300f, -1.202900f, 0.142900f, 0.301200f,
+    3.625400f, 0.084600f, 2.707100f, -2.130000f, 0.198400f, 1.279700f, -1.262600f, 0.180000f, 0.318500f,
+    3.775100f, 0.084600f, 2.594400f, -2.242400f, 0.182400f, 1.526400f, -1.307800f, 0.128500f, 0.418400f,
+    3.752000f, 0.129200f, 4.373900f, -1.509000f, 0.313100f, 2.523400f, -1.104300f, 0.109600f, 0.727700f,
+    3.424500f, 0.129200f, 2.183300f, -1.915100f, 0.093400f, 0.691900f, -0.771900f, 0.088000f, 0.067100f,
+    3.291400f, 0.129200f, 2.186600f, -1.931400f, 0.139000f, 0.594500f, -0.823300f, 0.135200f, 0.061800f,
+    0.274000f, 0.641600f, -2.655100f, 0.269900f, 2.179700f, 0.175100f, 0.000000f, 0.000000f, 0.000000f,
+    0.274000f, 0.641600f, -2.655100f, 0.269900f, 2.179700f, 0.175100f, 0.000000f, 0.000000f, 0.000000f,
+    0.274000f, 0.641600f, -2.655100f, 0.269900f, 2.179700f, 0.175100f, 0.000000f, 0.000000f, 0.000000f,
+    0.181700f, 0.665900f, -2.701300f, 0.217400f, 3.884200f, 0.742200f, 0.000000f, 0.000000f, 0.000000f,
+    0.181700f, 0.665900f, -2.701300f, 0.217400f, 3.884200f, 0.742200f, 0.000000f, 0.000000f, 0.000000f,
+    0.181700f, 0.665900f, -2.701300f, 0.217400f, 3.884200f, 0.742200f, 0.000000f, 0.000000f, 0.000000f,
+    0.177300f, 0.739900f, -2.438200f, 0.443500f, 2.037800f, 0.071000f, 0.000000f, 0.000000f, 0.000000f,
+    0.177300f, 0.739900f, -2.438200f, 0.443500f, 2.037800f, 0.071000f, 0.000000f, 0.000000f, 0.000000f,
+    0.177300f, 0.739900f, -2.438200f, 0.443500f, 2.037800f, 0.071000f, 0.000000f, 0.000000f, 0.000000f};
+// [T] carries the printer's channel-gamma balance (measured per stock
+// from its own channel gammas) folded into the densitometric matrix;
+// matrices.json keeps the two apart.
+// [S] scene Rec.709 -> layer exposure, [T] measured status density ->
+// printing (negatives) or viewing (slides) density; ST_TV is the
+// viewing matrix used by the straight-scan path.  Row-major 3x3 per
+// stock. Measured for: PORTRA160, PORTRA400, PORTRA800, GOLD200, EKTAR100, SUPERIA400, PRO400H, CINESTILL800T, VISION3_250D, VISION3_500T, VELVIA50, PROVIA100F, EKTACHROME100, KODACHROME64.
+// The remaining stocks keep the identity -- their sheets do not carry
+// the spectral charts.  See tools/filmdata/matrices.json.
+__CONSTANT__ float ST_S[153] = {
+    0.732970f, 0.201080f, 0.065960f, 0.051660f, 0.729400f, 0.218940f, 0.079530f, -0.035670f, 0.956150f,
+    0.823060f, 0.060780f, 0.116160f, 0.060400f, 0.773720f, 0.165890f, 0.091020f, -0.058430f, 0.967410f,
+    0.860680f, 0.005440f, 0.133880f, 0.049940f, 0.850520f, 0.099540f, 0.085980f, -0.045690f, 0.959710f,
+    0.791210f, 0.101490f, 0.107300f, 0.000300f, 0.798840f, 0.200860f, 0.078030f, -0.030340f, 0.952310f,
+    0.852480f, 0.023800f, 0.123720f, 0.046320f, 0.778160f, 0.175520f, 0.079970f, -0.039600f, 0.959630f,
+    0.731230f, 0.216810f, 0.051970f, 0.061120f, 0.906570f, 0.032300f, -0.016550f, 0.211190f, 0.805370f,
+    0.750420f, 0.191660f, 0.057930f, 0.029180f, 0.915970f, 0.054860f, 0.052160f, 0.019840f, 0.927990f,
+    0.843890f, 0.037710f, 0.118400f, 0.056920f, 0.876410f, 0.066670f, 0.108400f, -0.077600f, 0.969200f,
+    0.878070f, -0.016440f, 0.138370f, 0.054980f, 0.877840f, 0.067180f, 0.096400f, -0.063390f, 0.966990f,
+    0.843890f, 0.037710f, 0.118400f, 0.056920f, 0.876410f, 0.066670f, 0.108400f, -0.077600f, 0.969200f,
+    0.896700f, -0.048830f, 0.152130f, 0.097490f, 0.879590f, 0.022930f, 0.103800f, -0.100670f, 0.996870f,
+    0.868940f, 0.006450f, 0.124610f, 0.095170f, 0.869630f, 0.035200f, 0.060370f, -0.009790f, 0.949420f,
+    0.884630f, -0.018470f, 0.133840f, 0.095530f, 0.880940f, 0.023530f, 0.087760f, -0.073370f, 0.985600f,
+    0.877840f, -0.016660f, 0.138810f, 0.059100f, 0.896990f, 0.043910f, 0.081230f, -0.053620f, 0.972390f,
+    1.000000f, 0.000000f, 0.000000f, 0.000000f, 1.000000f, 0.000000f, 0.000000f, 0.000000f, 1.000000f,
+    1.000000f, 0.000000f, 0.000000f, 0.000000f, 1.000000f, 0.000000f, 0.000000f, 0.000000f, 1.000000f,
+    1.000000f, 0.000000f, 0.000000f, 0.000000f, 1.000000f, 0.000000f, 0.000000f, 0.000000f, 1.000000f};
+__CONSTANT__ float ST_TP[153] = {
+    1.007699f, 0.044391f, 0.003092f, -0.013892f, 0.979588f, 0.067156f, 0.021756f, 0.083893f, 0.811921f,
+    1.011379f, 0.042116f, 0.002566f, -0.013812f, 0.991700f, 0.060639f, 0.034147f, 0.083621f, 0.794038f,
+    1.010761f, 0.052162f, 0.003145f, -0.018053f, 0.963783f, 0.071327f, 0.032216f, 0.092368f, 0.797711f,
+    1.010286f, 0.041814f, 0.003547f, -0.014681f, 0.958245f, 0.073131f, 0.025185f, 0.096156f, 0.810391f,
+    0.976538f, 0.053701f, 0.003276f, -0.011165f, 0.978131f, 0.067786f, 0.030072f, 0.080866f, 0.824147f,
+    1.074125f, 0.000000f, 0.000000f, 0.000000f, 0.992489f, 0.000000f, 0.000000f, 0.000000f, 0.938037f,
+    0.936415f, 0.000000f, 0.000000f, 0.000000f, 1.001671f, 0.000000f, 0.000000f, 0.000000f, 1.066121f,
+    1.031178f, 0.062401f, 0.006778f, -0.018421f, 0.871904f, 0.085400f, 0.004849f, 0.094047f, 0.869066f,
+    1.029479f, 0.059461f, 0.009346f, -0.019346f, 0.868465f, 0.089559f, 0.006237f, 0.096079f, 0.867686f,
+    1.031640f, 0.061972f, 0.006745f, -0.019782f, 0.870158f, 0.088498f, 0.005527f, 0.094812f, 0.867634f,
+    1.111740f, -0.013350f, -0.098380f, 0.034940f, 0.978990f, -0.013930f, -0.029600f, 0.006520f, 1.023080f,
+    1.095490f, -0.042250f, -0.053240f, 0.040370f, 0.971050f, -0.011420f, -0.029570f, 0.004930f, 1.024630f,
+    1.070850f, 0.010590f, -0.081440f, 0.018610f, 0.990030f, -0.008640f, -0.024270f, -0.008380f, 1.032650f,
+    1.014930f, 0.077970f, -0.092900f, 0.025490f, 0.977160f, -0.002650f, -0.028890f, -0.005570f, 1.034460f,
+    1.000000f, 0.000000f, 0.000000f, 0.000000f, 1.000000f, 0.000000f, 0.000000f, 0.000000f, 1.000000f,
+    1.000000f, 0.000000f, 0.000000f, 0.000000f, 1.000000f, 0.000000f, 0.000000f, 0.000000f, 1.000000f,
+    1.000000f, 0.000000f, 0.000000f, 0.000000f, 1.000000f, 0.000000f, 0.000000f, 0.000000f, 1.000000f};
+__CONSTANT__ float ST_TV[153] = {
+    0.843736f, 0.238532f, -0.027097f, -0.045218f, 1.065934f, 0.012136f, -0.136709f, -0.231549f, 1.285827f,
+    0.836326f, 0.244489f, -0.024754f, -0.040492f, 1.067626f, 0.011393f, -0.162409f, -0.299990f, 1.374205f,
+    0.861097f, 0.231175f, -0.026214f, -0.030787f, 1.024075f, 0.023779f, -0.177330f, -0.271053f, 1.370678f,
+    0.895792f, 0.190321f, -0.030476f, -0.046585f, 1.040130f, 0.023150f, -0.119524f, -0.182835f, 1.234091f,
+    0.857136f, 0.209401f, -0.033010f, -0.053030f, 1.063911f, 0.023851f, -0.140244f, -0.251033f, 1.326363f,
+    1.074125f, 0.000000f, 0.000000f, 0.000000f, 0.992489f, 0.000000f, 0.000000f, 0.000000f, 0.938037f,
+    0.936415f, 0.000000f, 0.000000f, 0.000000f, 1.001671f, 0.000000f, 0.000000f, 0.000000f, 1.066121f,
+    1.063066f, 0.080623f, -0.043332f, -0.006290f, 0.962675f, -0.017519f, -0.015710f, -0.045456f, 1.029129f,
+    1.021220f, 0.119009f, -0.041965f, -0.002769f, 0.957207f, -0.015770f, -0.017935f, -0.045755f, 1.033692f,
+    1.039706f, 0.103632f, -0.042980f, -0.004150f, 0.958966f, -0.015942f, -0.017375f, -0.045494f, 1.030832f,
+    1.111740f, -0.013350f, -0.098380f, 0.034940f, 0.978990f, -0.013930f, -0.029600f, 0.006520f, 1.023080f,
+    1.095490f, -0.042250f, -0.053240f, 0.040370f, 0.971050f, -0.011420f, -0.029570f, 0.004930f, 1.024630f,
+    1.070850f, 0.010590f, -0.081440f, 0.018610f, 0.990030f, -0.008640f, -0.024270f, -0.008380f, 1.032650f,
+    1.014930f, 0.077970f, -0.092900f, 0.025490f, 0.977160f, -0.002650f, -0.028890f, -0.005570f, 1.034460f,
+    1.000000f, 0.000000f, 0.000000f, 0.000000f, 1.000000f, 0.000000f, 0.000000f, 0.000000f, 1.000000f,
+    1.000000f, 0.000000f, 0.000000f, 0.000000f, 1.000000f, 0.000000f, 0.000000f, 0.000000f, 1.000000f,
+    1.000000f, 0.000000f, 0.000000f, 0.000000f, 1.000000f, 0.000000f, 0.000000f, 0.000000f, 1.000000f};
+// Cinestill halation: empirical, NOT measured (see stocks.json ->
+// CINESTILL800T.unmeasured.halation). Per-pixel approximation of a
+// spatial effect; a DCTL cannot convolve neighbouring pixels.
+__CONSTANT__ float HAL_THRESH = 0.6500f;
+__CONSTANT__ float HAL_STRENGTH = 0.3000f;
+__CONSTANT__ float HAL_TINT[3] = {1.0000f, 0.2800f, 0.1000f};
+__CONSTANT__ int   HAL_STOCK = 7;
 
 // PRINT emulasyonu: golge tintindeki mavi (sTint.z) v10'da kisildi
 __DEVICE__ inline float3 apply_print(float3 c, int look, float strength) {
@@ -331,9 +577,6 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
     if (input_gamut == GAM_DWG) sl = mul3(M_DWG_TO_709, sl);
     else if (input_gamut == GAM_P3D65) sl = mul3(M_P3_TO_709, sl);
     float ev = _powf(2.0f, exposure);
-    // Highlight Recovery beyaz referansi: display girislerde giris beyazi (1.0)
-    // sahneye anchor'lanmis olarak gelir; referans ayni olcegi izlemeli.
-    float inW = (input_cs == REC709D24 || input_cs == SRGB22) ? IN_SCENE_ANCHOR : 1.0f;
     sl = make_float3(_fmaxf(0.0f, sl.x * ev), _fmaxf(0.0f, sl.y * ev), _fmaxf(0.0f, sl.z * ev));
 
     float rG = 1.0f + temp * 0.20f + tint * 0.10f;
@@ -344,100 +587,257 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
     float wbI = 1.0f / _fmaxf(1e-4f, wbY);
     sl = make_float3(_fmaxf(0.0f, sl.x * rG * wbI), _fmaxf(0.0f, sl.y * gG * wbI), _fmaxf(0.0f, sl.z * bG * wbI));
 
+    // ===================== OLCULMUS FILM ZINCIRI (v2) =====================
+    // Motor artik uretici karakteristik egrilerinde (H&D) calisir. Naka-Rushton
+    // yerine, her stok icin datasheet'ten fit edilmis egri kullanilir; sliderlar
+    // kozmetik degil FIZIKSEL asamalara baglidir. Ayrintili es leme:
+    // tools/banyo2_np.py (Python referansi) ve tools/filmdata/stocks.json.
     float3 lin = sl;
-    if (filmic_map) {
-        lin = make_float3(_powf(lin_to_cineon(sl.x), 2.4f), _powf(lin_to_cineon(sl.y), 2.4f), _powf(lin_to_cineon(sl.z), 2.4f));
-    }
 
-    // --- SHADOW DETAIL 1/2: optik flare (egri ONCESI) ---
-    // Golgeleri naka'nin egimsiz olu bolgesinden cikarir; gercek ayrimi korur.
-    // Orta grinin yaninda ihmal edilir (0.18'e karsi <= 0.01).
-    float fl = shadow_detail * 0.010f;
-    lin = make_float3(lin.x + fl, lin.y + fl, lin.z + fl);
+    // --- SHADOW DETAIL: gercek optik flare, LINEER'de ve FILMDEN ONCE ---
+    // Sacilan isik gercekte tam burada, filme ulasmadan once eklenir. Egri
+    // sonrasi "golge kaldirma" degil; toe'daki gercek ayrimi geri getirir.
+    // ...ve ardindan YENIDEN METRELENIR. Pre-flash yapan biri printer'i (ya da
+    // pozometreyi) buna gore duzeltir; motor zaten her yerde ayni normalizasyonu
+    // yapiyor (printer lights, kanal-gamma dengesi, luma-notr WB). Olcusuz
+    // birakilinca flare orta griyi de kaldiriyordu: tam aralikta 9-10/255, yani
+    // "Shadow Detail" adiyla celisiyordu. Yeniden metrelenince orta gri TAM
+    // 0.00/255 sabit kaliyor, etki golgede kaliyor (agirlik merkezi -1.5..-1.9
+    // stop), bedeli +1.5 stopta 3.5-6.7/255'lik hafif dususe donusuyor.
+    float fl = shadow_detail * FLARE_SCALE;
+    float rn = 0.18f / (0.18f + fl);
+    lin = make_float3((lin.x + fl) * rn, (lin.y + fl) * rn, (lin.z + fl) * rn);
 
-    // --- stok parametreleri (tablo: stock combo index) ---
     int s = stock;
-    float kR = ST_kR[s], kG = ST_kG[s], kB = ST_kB[s];
-    float nR = ST_nR[s], nG = ST_nG[s], nB = ST_nB[s];
-    // NEUTRAL BALANCE (printer lights): naka(E,k,n) yalniz E/k'ya bagli oldugu
-    // icin k saf kanal-basina pozlama olcegidir. k'lari yesil referansina cekmek,
-    // gercek zincirdeki printer-lights/tarayici dengesinin karsiligi: stogun
-    // uniform kastini notralize eder; crossover (n farklari), fog tinti ve
-    // bleach karakteri aynen kalir. 0 = cig stok dengesi (v1.4 davranisi).
-    kR = lerpf(kR, kG, neutral_balance);
-    kB = lerpf(kB, kG, neutral_balance);
-    float3 blackTint = make_float3(ST_btR[s], ST_btG[s], ST_btB[s]);
-    float sat_base = ST_sat[s];
-    float bleach = ST_bleach[s];
-    int isBW = ST_isBW[s] > 0.5f ? 1 : 0;
-    float3 bwW = make_float3(ST_bwWx[s], ST_bwWy[s], ST_bwWz[s]);
+    int kind = ST_KIND[s];
+    int base = s * 27;
+    float shiftL = ST_LOGH[s] - LOG10_018;
 
     float3 orig = make_float3(p_R, p_G, p_B);
-    // Highlight Recovery ayrica softclip dizini yukseltir ve bleach
-    // duzlestirmesini azaltir -- ust bolgede gercek ayrim geri gelir.
-    const float knee = lerpf(0.82f, 0.97f, highlight_recovery);
-    const float hbScale = 1.0f - 0.4f * highlight_recovery;
+    // Fixed knee: highlight handling now lives in the print/slide stage,
+    // where it is physical, rather than in a cosmetic shoulder down here.
+    const float knee = 0.82f;
 
-    // --- siyah-beyaz yolu ---
-    if (isBW) {
-        float E = lin.x * bwW.x + lin.y * bwW.y + lin.z * bwW.z;
-        float v = naka(E, kR, nR);
+    // --- log-pozlama + katmanlar arasi DIR kuplaji + H&D ---
+    float3 D;
+    if (kind == 2) {
+        // Tek katmanli B&W: pankromatik agirlikla tek pozlamaya indir.
+        float3 w = make_float3(ST_BWW[s * 3 + 0], ST_BWW[s * 3 + 1], ST_BWW[s * 3 + 2]);
+        float Eb = _fmaxf(lin.x * w.x + lin.y * w.y + lin.z * w.z, 1e-8f);
+        float d = hd_neg_p(ST_P, base, _log10f(Eb) + shiftL);
+        D = make_float3(d, d, d);
+    } else {
+        // [S]: scene Rec.709 -> layer exposure. Rows sum to 1, so a neutral
+        // lands on the same point of every layer's curve; the layer speed
+        // differences already live in the measured H&D curves.
+        float3 El = mat3_apply(ST_S, s * 9, lin);
+        float3 lg = make_float3(_log10f(_fmaxf(El.x, 1e-8f)) + shiftL,
+                                _log10f(_fmaxf(El.y, 1e-8f)) + shiftL,
+                                _log10f(_fmaxf(El.z, 1e-8f)) + shiftL);
+        lg = couple_log(lg, dir_coupling, ST_LOGH[s]);
+        if (kind == 1) {
+            D = make_float3(hd_rev_p(ST_P, base + 0, lg.x),
+                            hd_rev_p(ST_P, base + 9, lg.y),
+                            hd_rev_p(ST_P, base + 18, lg.z));
+        } else {
+            D = make_float3(hd_neg_p(ST_P, base + 0, lg.x),
+                            hd_neg_p(ST_P, base + 9, lg.y),
+                            hd_neg_p(ST_P, base + 18, lg.z));
+        }
+    }
+
+    // --- NEUTRAL BALANCE: printer lights ---
+    // ST_PL, metrelenmis %18 grinin bu stokta urettigi katman yogunluklari.
+    // 1 = lights tam o yogunluklara esit -> notr sahne yapisal olarak notr basar
+    // (trim ile duzeltilmez). 0 = cig stok kasti (turuncu maske gorunur).
+    float3 pl = make_float3(ST_PL[s * 3 + 0], ST_PL[s * 3 + 1], ST_PL[s * 3 + 2]);
+    float plm = (pl.x + pl.y + pl.z) * (1.0f / 3.0f);
+    float3 ple = make_float3(plm + (pl.x - plm) * neutral_balance,
+                             plm + (pl.y - plm) * neutral_balance,
+                             plm + (pl.z - plm) * neutral_balance);
+    // CONTRAST PIVOT -> printer pozlama ofseti (0.5 = ofset yok)
+    float expo = (contrast_pivot_pt - 0.5f) * 2.0f;
+
+    // [T]: what the sheet's densitometer reads is not what the paper or the eye
+    // reads. Convert the deviation from the printer lights into printing
+    // density (negatives) or viewing density (slides, and the scan path).
+    // ISO 5-3 section 8.2; see tools/filmdata/LITERATURE.md.
+    float3 dev = make_float3(D.x - ple.x, D.y - ple.y, D.z - ple.z);
+    float3 devP = mat3_apply(ST_TP, s * 9, dev);
+    float3 devV = mat3_apply(ST_TV, s * 9, dev);
+
+    float3 c;
+    if (kind == 1) {
+        // --- TERSINIR (dia): baski asamasi yok ---
+        // CONTRAST = banyo gamma'si, orta gri yogunlugunda GERCEK pivot:
+        // %18 gri her ayarda sabit kalir.
+        // Pivot burada da gercek pivot ve baski yoluyla AYNI YONE bakiyor:
+        // devV'de yuksek = daha yogun = daha KOYU, devP'de yuksek = daha parlak,
+        // o yuzden isaret ters cevriliyor. Boylece slider'i yukari almak her
+        // stok turunde "daha parlak bir tonu sabitle" demek oluyor.
+        //   Dc = (devV - dpv)*cg + dpv
+        // cg = 1 iken dpv ne olursa olsun Dc = devV; devV = dpv noktasi cg'den
+        // bagimsiz.
+        float cg = contrast / CONTRAST_DEFAULT;
+        float dpv = -expo;
+        float3 Dc = make_float3((devV.x - dpv) * cg + dpv, (devV.y - dpv) * cg + dpv,
+                                (devV.z - dpv) * cg + dpv);
+        c = make_float3(_powf(10.0f, clampf(-Dc.x, -30.0f, 30.0f)) * MID_TARGET,
+                        _powf(10.0f, clampf(-Dc.y, -30.0f, 30.0f)) * MID_TARGET,
+                        _powf(10.0f, clampf(-Dc.z, -30.0f, 30.0f)) * MID_TARGET);
+        // HIGHLIGHT RECOVERY, dia tarafi: baskidaki burn'un pozlama tarafindaki
+        // karsiligi -- parlak uc DAHA AZ pozlama alir, yogunlugu geri gelir.
+        // Baski yoluyla ayni pencereden gecer, yani iki slider goruntunun ayni
+        // bolgesini tutar ve orta gri hicbir zaman etkilenmez.
+        // Same operator as the print path, on the slide's own density: expand
+        // it above the bright end instead of subtracting exposure, so the tone
+        // order cannot fold. Gate on the pixel, not on each layer.
         if (highlight_recovery > 0.0f) {
-            float Ew = filmic_map ? _powf(lin_to_cineon(inW * ev), 2.4f) : (inW * ev);
-            Ew += shadow_detail * 0.010f;
-            float wV = naka(Ew, kR, nR);
-            v *= lerpf(1.0f, 1.0f / _fmaxf(wV, 0.5f), highlight_recovery * smoothstep_f(0.55f, 0.95f, v));
+            float u = _fmaxf(-_log10f(_fmaxf(luma709(c), 1e-6f)), 0.0f);
+            float d = highlight_recovery * REC_MAX
+                    * _powf((u / REC_S) * _expf(1.0f - u / REC_S), REC_A);
+            float b = _powf(10.0f, -d);
+            c = make_float3(c.x * b, c.y * b, c.z * b);
         }
-        // toe genisletme fog'dan ONCE (renkli yol ile ayni gerekce)
-        v = shadow_lift_v(v, shadow_detail, 1.0f - smoothstep_f(0.0f, 0.45f, v));
-        v = blackTint.x + (1.0f - blackTint.x) * v;
-        v = contrast_pivot_p(v, contrast, contrast_pivot_pt);
-        if (print_look != PNONE && print_strength > 0.0f) {
-            float vpre = v;
-            float3 bw = apply_print(make_float3(v, v, v), print_look, print_strength);
-            v = bw.x;
-            // print'ten muaf golge bolgesi (pozisyon + falloff), smootherstep maske
-            if (print_shadow_preserve > 0.0f) {
-                float keep = 1.0f - smootherstep_f(print_shadow_preserve, print_shadow_preserve + print_shadow_falloff, vpre);
-                v = lerpf(v, vpre, keep);
-            }
+        // HIGHLIGHT BLEACH, dia tarafi: baski dalindaki operatorun aynisi.
+        // Eskiden bu slider dianin tepe knee'sini cekiyordu ve bu ONU TERS
+        // CEVIRIYORDU: negatifte slider'i yukari almak highlight'i acikliyor
+        // (+13.9/255), diada KOYULASTIRIYORDU (-5.4/255) -- olculdu,
+        // tools/behaviour.py testi 6. Ustelik yetkisi de yoktu: Ektachrome'da
+        // tum aralik 1.34/255 ediyordu.
+        // Agartma bir boyayi CIKARIR, yani yogunlugu carpanla azaltir. Dia icin
+        // yogunluk dogrudan -log10(c), o yuzden yogunlugu f ile olceklemek
+        // c^f demek. f<1 (hb>1) -> az boya -> daha acik; baskidaki f ile ayni
+        // isaret, ayni pencere (Highlight Recovery'nin kullandigi tepe).
+        if (highlight_bleach != 1.0f) {
+            float u = _fmaxf(-_log10f(_fmaxf(luma709(c), 1e-6f)), 0.0f);
+            float w = _powf((u / REC_S) * _expf(1.0f - u / REC_S), REC_A);
+            float f = _powf(BLEACH_RANGE, (1.0f - highlight_bleach) * w);
+            float g = _powf(10.0f, -(f - 1.0f) * u);   // ayni kazanc, uc kanala da
+            c = make_float3(c.x * g, c.y * g, c.z * g);
         }
-        float hb = clampf01(smoothstep_f(0.38f, 0.95f, v) * bleach * highlight_bleach * hbScale);
-        v = lerpf(v, 1.0f, hb);
-        v = lgg(v, lift, gamma, gain);
-        v = clampf01(soft_shoulder(v, knee));
-        float3 outv = encode_output(make_float3(v, v, v), output_gamut, output_gamma, out_wp);
-        return make_float3(lerpf(orig.x, outv.x, mix_amount), lerpf(orig.y, outv.y, mix_amount), lerpf(orig.z, outv.z, mix_amount));
+        // Dianin yogunlugunun bittigi yerdeki sabit yumusak tavan. Artik
+        // slider'a bagli degil; degeri, eski hb=1 varsayilaninin urettigi knee,
+        // yani varsayilan render birebir korunuyor (olculdu: fark <= 1.01/255
+        // ve yalniz Velvia'da, digerlerinde 0.00).
+        c = make_float3(rev_knee(c.x, REV_KNEE), rev_knee(c.y, REV_KNEE),
+                        rev_knee(c.z, REV_KNEE));
+        if (print_strength < 1.0f) {
+            c = make_float3(lerpf(MID_TARGET + (c.x - MID_TARGET) * 0.55f, c.x, print_strength),
+                            lerpf(MID_TARGET + (c.y - MID_TARGET) * 0.55f, c.y, print_strength),
+                            lerpf(MID_TARGET + (c.z - MID_TARGET) * 0.55f, c.z, print_strength));
+        }
+    } else {
+        // --- NEGATIF / B&W: kagit uzerine baski ---
+        // CONTRAST = kagit/banyo gamma carpani.
+        // CONTRAST PIVOT = kontrast degisirken SABIT KALAN ton.
+        // Eskiden bu bir printer pozlama ofsetiydi: varsayilan kontrastta bile
+        // goruntuyu 167.7/255 kaydiriyordu (olculdu, tools/behaviour.py) ve
+        // negatiflerde koyulastirirken tersinirlerde parlatiyordu -- yani ne
+        // pivot'tu ne de tek yonluydu. Pivot artik gercek pivot:
+        //   t = -(dev - dpv)*pg + PRINT_K - dpv*PRINT_GAMMA_BASE
+        // pg = PRINT_GAMMA_BASE iken dpv ne olursa olsun egri aynen varsayilan
+        // egri; dev = dpv noktasi ise pg'den bagimsiz. Ikisi de cebirsel.
+        float pg = PRINT_GAMMA_BASE * (contrast / CONTRAST_DEFAULT);
+        float dpv = expo;                 // pivot, negatif yogunluk sapmasi cinsinden
+        float k = PRINT_K - dpv * PRINT_GAMMA_BASE;
+        float3 t = make_float3(print_t(devP.x - dpv, pg, k), print_t(devP.y - dpv, pg, k),
+                               print_t(devP.z - dpv, pg, k));
+
+        float3 Dp = make_float3(paper_D(t.x, PAPER_DMAX), paper_D(t.y, PAPER_DMAX),
+                                paper_D(t.z, PAPER_DMAX));
+
+        // HIGHLIGHT RECOVERY. What the paper actually does to a highlight is
+        // squeeze it against paper white: three stops of scene light land in
+        // 22 code values. Recovery gives that gradient back by EXPANDING the
+        // printed density above the paper base -- the pixels nearest white stay
+        // where they are, the ones below them get their separation back.
+        //
+        // It used to add printer exposure instead, gated on the resulting print
+        // value. That is a feedback loop, and past a certain strength it folds:
+        // measured on Portra 400 at full strength, +1.75 stops came out DARKER
+        // than +1.00 (90 vs 172 / 255), a tone inversion that reads as the
+        // highlights being cut off and dragged toward black. A gated exposure
+        // offset of 0.6 dex simply cannot ramp in over a window narrower than
+        // 0.6 dex and keep the ordering. Expanding density has no such loop;
+        // REC_MAX / REC_S / REC_A are the largest combination that stays
+        // monotonic on every stock -- 510 ramps scanned, zero violations, mid
+        // grey inside 0.21/255 (see tools/behaviour.py, tests 1 and 2).
+        //
+        // The gate reads the pixel's luma, so all three layers are treated
+        // together and a coloured highlight keeps its hue.
+        if (highlight_recovery > 0.0f) {
+            float3 p0 = make_float3(_powf(10.0f, -Dp.x), _powf(10.0f, -Dp.y),
+                                    _powf(10.0f, -Dp.z));
+            float u = _fmaxf(-_log10f(_fmaxf(luma709(p0), 1e-6f)) - PAPER_WHITE_D, 0.0f);
+            float d = highlight_recovery * REC_MAX
+                    * _powf((u / REC_S) * _expf(1.0f - u / REC_S), REC_A);
+            Dp = make_float3(Dp.x + d, Dp.y + d, Dp.z + d);
+        }
+
+        // HIGHLIGHT BLEACH: bleaching takes dye OUT of the print, so it acts on
+        // density, on the dye above the paper base, and only where there is a
+        // highlight to bleach -- same measured paper shoulder the burn uses, so
+        // the two controls hold the same part of the picture. 1.0 is exactly
+        // neutral. It used to scale the paper's Dmax instead, which with this
+        // paper's soft cap leaked across the entire curve: measured on a neutral
+        // ramp it moved mid grey by 36/255 and the deep shadow by 15/255, i.e.
+        // it behaved as a gain and was strongest nowhere near the highlights.
+        // Kapi PIKSELIN luma'sini okur ve ortaya cikan yogunluk degisimi UC
+        // KATMANA DA AYNI verilir -- Highlight Recovery'nin hemen yukarida
+        // yaptigi sey. Onceki bicim kapiyi katman basina uyguluyordu
+        // (Dp_i = W + (Dp_i - W)*f); bu, ayni sinifin kalintisiydi ve hue'yu
+        // 3 stokta p99 7.4 derece donduruyordu (olculdu, tools/behaviour.py
+        // testi 4). Karanlik odada agartici bir yamayi bir katmana degil butun
+        // alana uygular. Uniform kazanc oldugu icin hue matematiksel olarak
+        // dokunulmadan kalir.
+        if (highlight_bleach != 1.0f) {
+            float3 p1 = make_float3(_powf(10.0f, -Dp.x), _powf(10.0f, -Dp.y),
+                                    _powf(10.0f, -Dp.z));
+            float u = _fmaxf(-_log10f(_fmaxf(luma709(p1), 1e-6f)) - PAPER_WHITE_D, 0.0f);
+            float w = _powf((u / REC_S) * _expf(1.0f - u / REC_S), REC_A);  // same bump
+            float f = _powf(BLEACH_RANGE, (1.0f - highlight_bleach) * w);
+            float dD = (f - 1.0f) * u;      // pikselin kendi boya yogunlugu * (f-1)
+            Dp = make_float3(Dp.x + dD, Dp.y + dD, Dp.z + dD);
+        }
+        c = make_float3(_powf(10.0f, -Dp.x), _powf(10.0f, -Dp.y), _powf(10.0f, -Dp.z));
+        if (print_strength < 1.0f) {
+            // PRINT STRENGTH: baski <-> duz negatif taramasi karisimi. Tarama
+            // ayni printer lights'a referansli, yani notrde notr: tarayici beyaz
+            // dengesi yapar, turuncu maskeyi oldugu gibi vermez.
+            float3 sc = make_float3(scan_px(devV.x), scan_px(devV.y), scan_px(devV.z));
+            c = make_float3(lerpf(sc.x, c.x, print_strength),
+                            lerpf(sc.y, c.y, print_strength),
+                            lerpf(sc.z, c.z, print_strength));
+        }
+    }
+    c = make_float3(clampf01(c.x), clampf01(c.y), clampf01(c.z));
+
+    // --- CINESTILL HALATION ---
+    // AMPIRIK, olculmus DEGIL: remjet'in sokulmesi isigin taban katmandan geri
+    // yansiyip cogunlukla kirmizi katmani pozlamasina yol acar. Bu UZAMSAL bir
+    // etki; per-pixel DCTL komsu pikselleri toplayamaz, bu yuzden burada isik
+    // yayilmaz, yalniz parlak alanlar kizarir. stocks.json -> unmeasured.halation
+    if (s == HAL_STOCK) {
+        float L = luma709(c);
+        float m = smoothstep_f(HAL_THRESH, 1.0f, L) * HAL_STRENGTH;
+        c = make_float3(clampf01(c.x + m * HAL_TINT[0] * (1.0f - c.x)),
+                        clampf01(c.y + m * HAL_TINT[1] * (1.0f - c.y)),
+                        clampf01(c.z + m * HAL_TINT[2] * (1.0f - c.z)));
     }
 
-    // --- renkli yol ---
-    float3 c = make_float3(naka(lin.x, kR, nR), naka(lin.y, kG, nG), naka(lin.z, kB, nB));
+    // B&W stoklarda print look/lgg yolu renkli yolla ayni; ayri dal gerekmez
+    // cunku D zaten uc kanalda esit ve printer lights notr.
 
-    // --- HIGHLIGHT RECOVERY: naka omzunun ustunu yeniden ac ---
-    // Display beyazi (1.0) zincirden gecince naka'da ~0.85'e duser; ustu asimptotik
-    // sikisir. Recovery, ust bolgeyi bu beyaz referansina gore normalize eder.
-    if (highlight_recovery > 0.0f) {
-        float Ew = filmic_map ? _powf(lin_to_cineon(inW * ev), 2.4f) : (inW * ev);
-        Ew += shadow_detail * 0.010f;
-        float wR = naka(Ew, kR, nR), wG = naka(Ew, kG, nG), wB = naka(Ew, kB, nB);
-        c.x *= lerpf(1.0f, 1.0f / _fmaxf(wR, 0.5f), highlight_recovery * smoothstep_f(0.55f, 0.95f, c.x));
-        c.y *= lerpf(1.0f, 1.0f / _fmaxf(wG, 0.5f), highlight_recovery * smoothstep_f(0.55f, 0.95f, c.y));
-        c.z *= lerpf(1.0f, 1.0f / _fmaxf(wB, 0.5f), highlight_recovery * smoothstep_f(0.55f, 0.95f, c.z));
-    }
-
-    // --- SHADOW DETAIL 2/2: toe genisletme, FOG'DAN ONCE ---
-    // Fog'dan once uygulanir: gercek sinyal farklarini genisletir; fog'dan
-    // sonra uygulansa sadece fog pedestalini kaldirir, ayrim kazandirmaz
-    // (parade'de "yuksek ama sikisik bant" imzasinin sebebi buydu).
-    float sd_w = 1.0f - smoothstep_f(0.0f, 0.45f, luma709(c));
-    c = make_float3(shadow_lift_v(c.x, shadow_detail, sd_w), shadow_lift_v(c.y, shadow_detail, sd_w), shadow_lift_v(c.z, shadow_detail, sd_w));
-
-    c = make_float3(blackTint.x + (1.0f - blackTint.x) * c.x,
-                    blackTint.y + (1.0f - blackTint.y) * c.y,
-                    blackTint.z + (1.0f - blackTint.z) * c.z);
-    c = make_float3(contrast_pivot_p(c.x, contrast, contrast_pivot_pt), contrast_pivot_p(c.y, contrast, contrast_pivot_pt), contrast_pivot_p(c.z, contrast, contrast_pivot_pt));
-
-    float satTotal = sat_base * saturation;
+    // --- display encode ---
+    // Film zinciri LINEER gecirgenlik uretir. Buradan asagisi (print look,
+    // chroma rolloff, lift/gamma/gain) display-referansli calisir; encode'u
+    // burada yapmak o asamalarin v1'deki davranisini korur.
+    c = make_float3(_powf(clampf01(c.x), 1.0f / 2.4f),
+                    _powf(clampf01(c.y), 1.0f / 2.4f),
+                    _powf(clampf01(c.z), 1.0f / 2.4f));
+    // SATURATION: DIR kuplajinin uzerine kalan boya-doygunluk trim'i
+    float satTotal = saturation;
     float luma = luma709(c);
     c = make_float3(luma + (c.x - luma) * satTotal, luma + (c.y - luma) * satTotal, luma + (c.z - luma) * satTotal);
 
@@ -451,25 +851,33 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
         c = make_float3(c.x * (1.0f - d), c.y * (1.0f - d), c.z * (1.0f - d));
     }
 
-    float luma2 = luma709(c);
-    float hb = clampf01(smoothstep_f(0.38f, 0.95f, luma2) * bleach * highlight_bleach * hbScale);
-    float3 pw = make_float3(1.000f, 0.985f, 0.940f);
-    c = make_float3(lerpf(c.x, pw.x, hb), lerpf(c.y, pw.y, hb), lerpf(c.z, pw.z, hb));
-
     float3 cpre = c;
     c = apply_print(c, print_look, print_strength);
     // print'ten muaf golge bolgesi: grade'de oturtulan siyahlari print kaldirmasin.
-    // Maske smootherstep (quintic) -> gecis "cizgisi" gorunmez; split-tone'un
-    // yarim-uygulandigi bantta renk kirilmasi de yumusar.
-    float chroma_amt = chroma_protect;
+    // Maske smootherstep (quintic) -> gecis "cizgisi" gorunmez.
+    //
+    // Burada Chroma Rolloff'u gizlice guclendiren bir satir vardi
+    // (chroma_amt = chroma_protect + print_shadow_preserve*0.6). Global'di:
+    // Print Look = None secili olsa bile -- yani preserve'in kendisi tanimi
+    // geregi hicbir sey yapmazken -- goruntuyu 14/17 stokta 4.9-7.9/255
+    // desature ediyordu (olculdu, tools/behaviour.py testi 7b). Bir kontrolun
+    // baska bir kontrolun degerini sessizce degistirmesi zaten adinin
+    // soyledigi is degil; kaldirildi. Gecis bandinda renk kirilirsa carensi
+    // Chroma Rolloff slider'inin kendisi.
+    // Gecis bandi preserve'un ALTINDA biter, ustunde degil. Eskiden
+    // [preserve, preserve+falloff] idi ve bu, kontrolu kimlik degerinde
+    // SICRAMALI yapiyordu: slider 0'dan kil payi ayrilinca luma 0.05'in alti
+    // aninda %79 baskidan muaf oluyordu (17 stokta 1.19/255 sicrama, olculdu --
+    // tools/behaviour.py testi 5; Print Strength varsayilani 1.0 olunca esigi
+    // asti). Yeni bicimde preserve = 0 -> keep her yerde tam 0, yani gercek
+    // no-op; ayrica slider'in degeri artik README'nin dedigi sey: baskinin
+    // tamamen devre disi kaldigi luma konumu.
     if (print_shadow_preserve > 0.0f) {
-        float keep = 1.0f - smootherstep_f(print_shadow_preserve, print_shadow_preserve + print_shadow_falloff, luma709(cpre));
+        float keep = 1.0f - smootherstep_f(print_shadow_preserve - print_shadow_falloff, print_shadow_preserve, luma709(cpre));
         c = make_float3(lerpf(c.x, cpre.x, keep), lerpf(c.y, cpre.y, keep), lerpf(c.z, cpre.z, keep));
-        // Preserve gecis bandinda renkler kirilabiliyor: rolloff'u hafifce guclendir.
-        chroma_amt = _fminf(1.0f, chroma_protect + print_shadow_preserve * 0.6f);
     }
 
-    c = chroma_rolloff(c, chroma_amt);
+    c = chroma_rolloff(c, chroma_protect);
 
     // --- son trim: Lift / Gamma / Gain (print'ten sonra, en altta) ---
     c = make_float3(lgg(c.x, lift, gamma, gain), lgg(c.y, lift, gamma, gain), lgg(c.z, lift, gamma, gain));

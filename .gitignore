@@ -2,3 +2,14 @@
 desktop.ini
 *.dctl_*
 *_mathlut
+
+# Test footage (~1 GB)
+sample/
+
+# Measurement pipeline, reference engine and test harnesses: kept local.
+# They read manufacturer datasheets, which are not ours to redistribute.
+tools/
+
+# Local development shaders
+BanyoLab.dctl
+BanyoProbe.dctl

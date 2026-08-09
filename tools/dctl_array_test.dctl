@@ -1,7 +1,0 @@
-// Minimal compile test: __CONSTANT__ float arrays (Metal/CUDA/OpenCL)
-__CONSTANT__ float TBL[3] = {1.0f, 2.0f, 3.0f};
-
-__DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p_R, float p_G, float p_B) {
-    float v = TBL[0] * p_R + TBL[1] * p_G + TBL[2] * p_B;
-    return make_float3(v, v, v);
-}
